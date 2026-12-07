@@ -1,0 +1,6 @@
+notes-for-me
+/cache/
+environment/
+__pycache__/
+*.py[cod]
+.pytest_cache/
