@@ -8,17 +8,19 @@ The primary focus of this project is **algorithm correctness, complexity analysi
 
 ## Table of Contents
 
-- [Project Rules (Non-Negotiable)](#project-rules-non-negotiable)
-- [Shared Algorithm Contract (Day 1 Rule)](#shared-algorithm-contract-day-1-rule)
-- [Repository Structure](#repository-structure)
-- [Quick Setup (All Developers)](#quick-setup-all-developers)
-- [Team Roles & How to Start](#team-roles--how-to-start)
-  - [1. Mahmoud — Graph + Data](#1-mahmoud--graph--data)
-  - [2. Sara — Dijkstra + Core](#2-sara--dijkstra--core)
-  - [3. Aslam — A\* + Heuristic](#3-aslam--a-heuristic)
-  - [4. Malk — Testing + Verification](#4-malk--testing--verification)
-  - [5. Rwan — UI + Visualization](#5-rwan--ui--visualization)
-- [Git & Team Workflow](#git--team-workflow)
+- [GPS Guess Shortest Path](#gps-guess-shortest-path)
+  - [Table of Contents](#table-of-contents)
+  - [Project Rules (Non-Negotiable)](#project-rules-non-negotiable)
+  - [Shared Algorithm Contract (Day 1 Rule)](#shared-algorithm-contract-day-1-rule)
+  - [Repository Structure](#repository-structure)
+  - [Quick Setup (All Developers)](#quick-setup-all-developers)
+  - [Team Roles \& How to Start](#team-roles--how-to-start)
+    - [1. Mahmoud — Graph + Data](#1-mahmoud--graph--data)
+    - [2. Sara — Dijkstra + Core](#2-sara--dijkstra--core)
+    - [3. Aslam — A\* + Heuristic](#3-aslam--a--heuristic)
+    - [4. Malk — Testing + Verification](#4-malk--testing--verification)
+    - [5. Rwan — UI + Visualization](#5-rwan--ui--visualization)
+  - [Git & GitHub Workflow (Branches & PRs)](#git--github-workflow-branches--prs)
 
 ---
 
@@ -40,13 +42,14 @@ Defined in [`src/algorithms/interface.py`](src/algorithms/interface.py), every p
 
 `algo(G, source, target) -> (path, cost_m, visited)`
 
-| Field | Type | Requirement |
-|---|---|---|
-| `path` | `list[int]` | Ordered node IDs from `source` to `target` (inclusive). `[]` if unreachable. |
-| `cost_m` | `float` | Total shortest-path distance in **meters**. `float("inf")` if unreachable. |
-| `visited` | `list[int]` | Node IDs in the exact order they were **finalized (popped from the heap)**. |
+| Field     | Type        | Requirement                                                                  |
+| --------- | ----------- | ---------------------------------------------------------------------------- |
+| `path`    | `list[int]` | Ordered node IDs from `source` to `target` (inclusive). `[]` if unreachable. |
+| `cost_m`  | `float`     | Total shortest-path distance in **meters**. `float("inf")` if unreachable.   |
+| `visited` | `list[int]` | Node IDs in the exact order they were **finalized (popped from the heap)**.  |
 
 Required edge cases:
+
 - **Same node (`source == target`)**: return `([source], 0.0, [source])`.
 - **Unreachable target**: return `([], float("inf"), visited)`.
 - **Parallel edges (`MultiDiGraph`)**: Always iterate outgoing edges using `neighbors(G, u)` from `src.data.graph`, which already picks the shortest parallel edge length between `u` and `v`.
@@ -57,7 +60,7 @@ Required edge cases:
 ## Repository Structure
 
 ```text
-gps_guess_shortest_path/
+dijkstra-vs-astar-osmnx/
 ├── .gitignore
 ├── requirements.txt
 └── src/
@@ -82,9 +85,10 @@ gps_guess_shortest_path/
 ## Quick Setup (All Developers)
 
 1. **Clone the repository and enter the project root:**
+
    ```bash
-   git clone <repo-url>
-   cd gps_guess_shortest_path
+   git clone https://github.com/Mahmoud12344/dijkstra-vs-astar-osmnx.git
+   cd dijkstra-vs-astar-osmnx
    ```
 
 2. **Create and activate a virtual environment:**
@@ -100,10 +104,13 @@ gps_guess_shortest_path/
      ```
 
 3. **Install base dependencies:**
+
    ```bash
    pip install -r requirements.txt
    ```
+
    > **Note for Testing & UI:** `requirements.txt` currently covers the graph/OSMnx stack. Install your role's extra packages if needed:
+   >
    > - **Malk (Testing):** `pip install pytest`
    > - **Rwan (UI):** `pip install streamlit folium streamlit-folium`
 
@@ -125,10 +132,21 @@ gps_guess_shortest_path/
 ## Team Roles & How to Start
 
 ### 1. Mahmoud — Graph + Data
+
 **Owns:** OSMnx download, `.graphml` caching, node snapping, shared interface  
 **Files:** `src/data/config.py`, `src/data/graph.py`, `src/algorithms/interface.py`
 
 The data layer and shared contract are ready for teammates to import directly:
+
+**Before you work (read & understand):**
+
+- [ ] Open `src/data/config.py` (`PRESETS`, `DEFAULT_PRESET`, `CACHE_DIR`) and confirm area coordinates, radius in meters, and `network_type`.
+- [ ] Open `src/data/graph.py` (`load_graph`, `neighbors`, `coords`, `snap`) and verify the offline smoke test runs cleanly with `python -m src.data.graph`.
+- [ ] Open `src/algorithms/interface.py` (`AlgoOutput`, `RunResult`, `run_algorithm`) to confirm the Day 1 algorithm contract matches what the UI and algorithms expect.
+- [ ] Open `.gitignore` to confirm `/cache/` and `environment/` are ignored while `src/data/cache/*.graphml` stays tracked in git.
+
+**Available helpers:**
+
 - `load_graph(preset=DEFAULT_PRESET)` — loads `src/data/cache/<preset>.graphml` if cached, otherwise downloads once and saves it.
 - `neighbors(G, u)` — returns `[(v, cost_in_meters), ...]` with minimum parallel-edge weight.
 - `coords(G, u)` — returns `(lat, lon)` for node `u`.
@@ -140,12 +158,21 @@ The data layer and shared contract are ready for teammates to import directly:
 ---
 
 ### 2. Sara — Dijkstra + Core
+
 **Owns:** `dijkstra()`, complexity analysis, cross-reviewing A\*  
 **Files:** `src/algorithms/Dijkstra.py`
 
 `neighbors(G, u)` is already implemented in `src/data/graph.py`, so you can focus directly on Dijkstra, path reconstruction, and complexity analysis.
 
+**Before you work (read & understand):**
+
+- [ ] Open `src/algorithms/interface.py` — understand `AlgoOutput` (`(path, cost_m, visited)`), that `visited` is pop/finalization order, and the required return values for `source == target` and unreachable targets.
+- [ ] Open `src/data/graph.py` — read `neighbors(G, u)` and understand why we call it instead of raw `G[u]` (`MultiDiGraph` parallel edges, choosing the shortest `length` in meters).
+- [ ] Open `src/algorithms/Dijkstra.py` — note the temporary placeholder snippet to replace with `dijkstra(G, source, target)`.
+- [ ] Understand `heapq` lazy deletion (skipping already-finalized popped nodes) and why non-negative meter weights guarantee optimality on first pop.
+
 **How to start:**
+
 - Implement `dijkstra(G, source, target)` in `src/algorithms/Dijkstra.py` using Python's `heapq` and `neighbors(G, u)` from `src.data.graph`.
 - Track finalized nodes so you record each popped node once in `visited` (in pop order) and skip stale heap entries.
 - Reconstruct `path` from `source` to `target` using a parent dictionary, returning `(path, cost_m, visited)`.
@@ -156,12 +183,21 @@ The data layer and shared contract are ready for teammates to import directly:
 ---
 
 ### 3. Aslam — A\* + Heuristic
+
 **Owns:** `astar()`, Haversine heuristic in meters, admissibility/consistency proof, cross-reviewing Dijkstra  
 **Files:** `src/algorithms/Astar.py`, `src/algorithms/heuristic.py`
 
 `haversine_m(lat1, lon1, lat2, lon2)` is already drafted in `src/algorithms/heuristic.py` using `EARTH_RADIUS_M = 6_371_000.0` — review it and own the admissibility/consistency proof.
 
+**Before you work (read & understand):**
+
+- [ ] Open `src/algorithms/interface.py` — understand `AlgoOutput` (`(path, cost_m, visited)`), `visited` = pop/finalization order, and edge-case return values.
+- [ ] Open `src/algorithms/heuristic.py` — read `haversine_m(lat1, lon1, lat2, lon2)` and confirm it returns distance in meters (`EARTH_RADIUS_M = 6_371_000.0`).
+- [ ] Open `src/data/graph.py` — read `coords(G, u)` (`(lat, lon)` from `y`/`x`) and `neighbors(G, u)` (`MultiDiGraph` parallel edges).
+- [ ] Understand $f(n) = g(n) + h(n)$ in meters and why Haversine admissibility and consistency guarantee optimal paths with fewer visited nodes.
+
 **How to start:**
+
 - Implement `astar(G, source, target)` in `src/algorithms/Astar.py` using `heapq`, `neighbors(G, u)` and `coords(G, u)` from `src.data.graph`, and `haversine_m` from `src.algorithms.heuristic`.
 - Order the priority queue by $f(n) = g(n) + h(n)$, where $g(n)$ is the path cost in meters from `source` and $h(n)$ is the Haversine distance in meters to `target`.
 - Record nodes in `visited` in the order they are finalized (popped), reconstruct `path`, and return `(path, cost_m, visited)`.
@@ -171,19 +207,30 @@ The data layer and shared contract are ready for teammates to import directly:
 ---
 
 ### 4. Malk — Testing + Verification
+
 **Owns:** `pytest` suite, NetworkX reference cost verification, edge-case tests, Dijkstra vs. A\* benchmarks  
 **Files:** `src/tests/`
 
 You are the **final judge** of algorithm correctness. Remember: NetworkX shortest-path functions are allowed **only** in `src/tests/`.
 
 **Setup & run:**
+
 ```bash
 pip install pytest
 PYTHONPATH=. pytest -v
 ```
-*(Tip: add a `pytest.ini` at the repo root with `[pytest]` and `pythonpath = .` so `pytest` works without `PYTHONPATH=.`.)*
+
+_(Tip: add a `pytest.ini` at the repo root with `[pytest]` and `pythonpath = .` so `pytest` works without `PYTHONPATH=.`.)_
+
+**Before you work (read & understand):**
+
+- [ ] Open `src/algorithms/interface.py` — understand `AlgoOutput`, `RunResult` (`found`, `visited_count`, `cost_m`, `elapsed_ms`), and `run_algorithm()`.
+- [ ] Open `src/data/graph.py` and `src/data/config.py` — understand `load_graph()`, `snap()`, `neighbors()`, and how `nx.MultiDiGraph` stores edge weights under `"length"` in meters.
+- [ ] Understand the NetworkX rule: `nx.shortest_path_length(..., weight="length")` is allowed **only** inside `src/tests/` as the reference oracle.
+- [ ] Understand floating-point comparison (`math.isclose`) and how to build tiny hand-made `nx.MultiDiGraph` fixtures (parallel edges, disconnected nodes) alongside real `fayoum_center` tests.
 
 **How to start:**
+
 - You can start immediately using tiny hand-made `nx.MultiDiGraph` fixtures before Dijkstra and A\* are finished.
 - **Contract & edge-case tests:**
   - `source == target` returns `([source], 0.0, [source])`
@@ -196,32 +243,95 @@ PYTHONPATH=. pytest -v
 ---
 
 ### 5. Rwan — UI + Visualization
+
 **Owns:** Streamlit interface, Folium map, click-to-pick source/target, path & visited visualization, legend, game mode  
 **Files:** `src/app/`
 
 You never need to touch graph internals or algorithm code — only `load_graph`, `snap`, `coords`, and `run_algorithm`.
 
 **Setup & run:**
+
 ```bash
 pip install streamlit folium streamlit-folium
 streamlit run src/app/main.py
 ```
 
+**Before you work (read & understand):**
+
+- [ ] Open `src/algorithms/interface.py` — understand `RunResult` (`path_coords`, `visited_coords`, `cost_m`, `visited_count`, `elapsed_ms`, `found`) and `run_algorithm()`.
+- [ ] Open `src/data/graph.py` and `src/data/config.py` — understand `load_graph()`, `snap(G, lat, lon)`, `coords(G, u)`, and the Fayoum default center `(29.3084, 30.8428)`.
+- [ ] Understand coordinate order: `coords()` and `RunResult.*_coords` return `(lat, lon)`, which matches Folium directly (OSMnx stores `y = lat`, `x = lon`).
+- [ ] Understand Streamlit reruns & state: cache `load_graph()` with `@st.cache_resource` so the 5.9 MB `.graphml` isn't reloaded on every click, and store picked points + game score in `st.session_state`.
+
 **How to start:**
+
 - Build the Streamlit entry point in `src/app/main.py` and cache `load_graph()` with `@st.cache_resource` so the graph loads only once.
-- Render a Folium map centered on Fayoum (`29.3084, 30.8428`) using `st_folium` to capture user clicks for source and target, then snap them with `snap(G, lat, lon)`. *(You can build and test the map + snapping UI right away before the algorithms are finished.)*
+- Render a Folium map centered on Fayoum (`29.3084, 30.8428`) using `st_folium` to capture user clicks for source and target, then snap them with `snap(G, lat, lon)`. _(You can build and test the map + snapping UI right away before the algorithms are finished.)_
 - Call `run_algorithm()` for both `dijkstra` and `astar`, then plot `res.path_coords` (route polyline) and `res.visited_coords` (explored nodes, ideally toggleable) with a clear map legend.
 - Display `res.cost_m`, `res.visited_count`, and `res.elapsed_ms` for both runs.
 - **Game-mode ideas to include in the UI layer:**
   1. **Algorithm Race:** Show Dijkstra vs. A\* side-by-side (`cost_m`, `visited_count`, `elapsed_ms`) with a winner badge.
-  2. **Predict the Winner:** Ask the user who visits fewer nodes (*Dijkstra / A\* / Tie*) and track score in `st.session_state`.
+  2. **Predict the Winner:** Ask the user who visits fewer nodes (_Dijkstra / A\* / Tie_) and track score in `st.session_state`.
   3. **Beat the Algorithm:** Let the user guess the shortest distance in meters and score accuracy against the optimal `cost_m`.
 
 ---
 
-## Git & Team Workflow
+## Git & GitHub Workflow (Branches & PRs)
 
-- **Branch per feature:** e.g. `feat/dijkstra`, `feat/astar`, `feat/tests`, `feat/ui`.
-- **Keep the repo clean:** `src/data/cache/*.graphml` is committed so nobody re-downloads Overpass data; `environment/` and `/cache/` are ignored in `.gitignore`.
-- **Cross-review:** Sara and Aslam cross-review each other's implementations (`Dijkstra.py` and `Astar.py`).
+### What is a Feature Branch?
+
+`main` is always the clean, working version of the project — **never push directly to `main`**. Instead, every developer works on their own **feature branch**, which is an isolated copy of the repo where you can build and test your part without breaking anyone else's code.
+
+| Developer | Branch Name | Owns |
+|---|---|---|
+| **Mahmoud** | `feat/data` | `src/data/`, `src/algorithms/interface.py` |
+| **Sara** | `feat/dijkstra` | `src/algorithms/Dijkstra.py` |
+| **Aslam** | `feat/astar` | `src/algorithms/Astar.py`, `src/algorithms/heuristic.py` |
+| **Malk** | `feat/tests` | `src/tests/` |
+| **Rwan** | `feat/ui` | `src/app/` |
+
+### Step-by-Step: Branch -> Work -> Pull Request
+
+1. **Sync `main` first** so you start from the latest team code:
+   ```bash
+   git checkout main
+   git pull origin main
+   ```
+
+2. **Create and switch to your feature branch** (`-b` creates a new branch and moves you onto it):
+   ```bash
+   git checkout -b feat/<your-part>
+   ```
+
+3. **Do your work and commit locally** (only stage files you own):
+   ```bash
+   git status
+   git add <your-files>
+   git commit -m "feat(<your-part>): short description of what you did"
+   ```
+
+4. **Push your branch to GitHub:**
+   ```bash
+   git push -u origin feat/<your-part>
+   ```
+
+5. **Open a Pull Request (PR):**
+   A **Pull Request** is a request to review and merge your feature branch into `main`. It lets teammates inspect your diff, verify rules are followed, and catch bugs before your code becomes part of `main`.
+   - Go to [Mahmoud12344/dijkstra-vs-astar-osmnx](https://github.com/Mahmoud12344/dijkstra-vs-astar-osmnx) on GitHub.
+   - Click **Compare & pull request** and make sure it reads **`base: main`** ← **`compare: feat/<your-part>`**.
+   - Write a short summary of **what you changed** and **how you tested it** (e.g., `pytest -v` output or `python -m src.data.graph`).
+   - Request a reviewer (**Sara ↔ Aslam** cross-review `Dijkstra.py` and `Astar.py`).
+
+6. **After the PR is approved & merged:**
+   Switch back to `main` locally and pull the merged changes before starting anything new:
+   ```bash
+   git checkout main
+   git pull origin main
+   ```
+
+### Git & PR Rules + Definition of Done
+
+- **Never push directly to `main`** — all changes go through a branch and PR.
+- **Keep PRs focused** — only touch files in your assigned area.
+- **Keep the repo clean** — `src/data/cache/*.graphml` stays committed so nobody re-downloads Overpass data; `environment/` and `/cache/` stay ignored in `.gitignore`.
 - **Definition of done:** Both algorithms match `nx.shortest_path_length(..., weight="length")` across all `pytest` cases, A\* visits fewer (or equal) nodes than Dijkstra, and the Streamlit/Folium app visualizes both runs cleanly.
