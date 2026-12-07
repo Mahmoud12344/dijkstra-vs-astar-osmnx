@@ -31,7 +31,6 @@ The primary focus of this project is **algorithm correctness, complexity analysi
 5. **Meters everywhere**: All edge weights (`length`) and the A\* heuristic (`haversine_m`) must be in **meters** so that A\* remains admissible and consistent.
 6. **Use the committed cached graph**: Load `src/data/cache/fayoum_center.graphml` via `load_graph()` instead of re-downloading from Overpass. Never commit `environment/` or the top-level `/cache/` directory.
 7. **Always run from the repo root**: Use module syntax (`python -m ...`) from the repository root so `src.*` imports resolve cleanly.
-8. **Out of scope**: Authentication, user accounts, databases, real-time GPS tracking, mobile apps, or a production backend.
 
 ---
 
