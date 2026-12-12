@@ -30,9 +30,9 @@ RACE_MODE = "🏁 Algorithm Race"
 PREDICT_MODE = "🔮 Predict the Winner"
 BEAT_MODE = "🎯 Beat the Algorithm"
 
-SPEED_DELAY = {"Fast": 0.05, "Normal": 0.3, "Slow": 1.0}
-FRAMES = 40          # max animation steps for the race
-MAX_DOTS = 1500      # max visited dots drawn per algorithm
+SPEED_DELAY = {"Fast": 0.01, "Normal": 0.15, "Slow": 0.6}
+FRAMES = 20          # max animation steps for the race
+MAX_DOTS = 600    # max visited dots drawn per algorithm
 
 DIJ_COLOR = "#e0605a"   # red  (Dijkstra)
 AST_COLOR = "#4a86e8"   # blue (A*)
@@ -275,7 +275,7 @@ def add_visited(m, coords_list, shown, color, radius, label):
     for idx in range(0, len(subset), stride):
         folium.CircleMarker(
             location=subset[idx], radius=radius, color=color, weight=1,
-            fill=True, fill_color=color, fill_opacity=0.5,
+            fill=True, fill_color=color, fill_opacity=0.35,
             tooltip=f"{label} - visited #{idx + 1}",
         ).add_to(m)
 
@@ -284,14 +284,14 @@ def build_map(step=0, show_race=False, show_d=True, show_a=True):
     start, destination, data = ss["start"], ss["destination"], ss["race_data"]
 
     m = folium.Map(location=start or FAYOUM_CENTER, zoom_start=14,
-                   control_scale=True, tiles="OpenStreetMap", prefer_canvas=True)
+    control_scale=True, tiles="OpenStreetMap", prefer_canvas=True)
 
     if start is not None:
         folium.Marker(start, tooltip="Start Point",
-                      icon=folium.Icon(color="green", icon="play")).add_to(m)
+        icon=folium.Icon(color="green", icon="play")).add_to(m)
     if destination is not None:
         folium.Marker(destination, tooltip="Destination",
-                      icon=folium.Icon(color="red", icon="flag")).add_to(m)
+        icon=folium.Icon(color="red", icon="flag")).add_to(m)
 
     if show_race and data:
         suffix = " (demo)" if data["is_demo"] else ""
@@ -410,21 +410,26 @@ def algo_card(name, icon, view, shown, is_winner):
         elif view["real"] and finished:
             distance = fmt_distance(view["cost_m"]) if view["found"] else "No route"
             elapsed = fmt_time(view["elapsed_ms"])
-            visited_label = str(shown)
+            visited_label = f"{shown} nodes"
         else:
             distance = elapsed = "—"
-            visited_label = str(shown) if selected else "Not run"
+            visited_label = f"{shown} nodes" if selected else "Not run"
 
         c1, c2, c3 = st.columns(3)
-        c1.metric("Distance", distance)
-        c2.metric("Time", elapsed)
-        c3.metric("Visited", visited_label)
+        with c1:
+            st.caption("Distance")
+            st.markdown(f"**{distance}**")
+        with c2:
+            st.caption("Time")
+            st.markdown(f"**{elapsed}**")
+        with c3:
+            st.caption("Visited")
+            st.markdown(f"**{visited_label}**")
 
         if selected and not view["real"]:
             st.caption("Distance and time appear in real mode only.")
         elif not selected:
             st.caption("This algorithm was not selected, so it was not executed.")
-
 
 # ==========================================
 # 10. Welcome dialog (once per session)
@@ -433,7 +438,7 @@ def algo_card(name, icon, view, shown, is_winner):
 @st.dialog("Welcome to Avengers Path 🗺️")
 def welcome_dialog():
     st.write("Avengers Path finds routes on a real street network and "
-             "**compares pathfinding algorithms**.")
+    "**compares pathfinding algorithms**.")
     st.markdown(
         "**How to use**\n"
         "1. Click the map to set the **Start** point.\n"
@@ -470,11 +475,8 @@ with st.sidebar:
 
     st.divider()
     st.subheader("Visualization mode")
-    demo_mode = st.toggle("Demo Mode", value=True)
-    if demo_mode:
-        st.info("Using experimental data.")
-    else:
-        st.success("Real algorithm mode")
+    demo_mode = False
+    st.success("Real algorithm mode")
 
     st.divider()
     st.subheader("Instructions")
@@ -497,7 +499,7 @@ show_a = algorithm in ("Compare Both", "A*")
 
 st.title("Avengers Path")
 st.write("Find and compare the shortest routes using **Dijkstra** and **A\\*** "
-         "on a real OpenStreetMap road network.")
+    "on a real OpenStreetMap road network.")
 b1, b2, _ = st.columns([1, 1, 6])
 with b1:
     if demo_mode:
@@ -585,7 +587,7 @@ with right:
                             st.caption(f"Snapped nodes: {source} → {target}")
                     except Exception as exc:
                         st.error(f"Could not load or process the road network: "
-                                 f"{type(exc).__name__}: {exc}")
+                        f"{type(exc).__name__}: {exc}")
 
                 race_visible = is_race_visible()
 
@@ -616,8 +618,8 @@ with right:
 
             modes = [RACE_MODE, PREDICT_MODE] + ([] if is_demo else [BEAT_MODE])
             game_mode = st.radio("Game type", modes,
-                                 key=f"game_mode_{'demo' if is_demo else 'real'}",
-                                 label_visibility="collapsed")
+            key=f"game_mode_{'demo' if is_demo else 'real'}",
+                            label_visibility="collapsed")
             ss["active_game"] = game_mode
 
             if is_demo:
@@ -628,9 +630,9 @@ with right:
 
             if game_mode == PREDICT_MODE:
                 prediction = st.radio("🔮 Who will visit fewer nodes?",
-                                      ["Dijkstra", "A*", "Tie"], index=None,
-                                      horizontal=True, key=f"prediction_{rid}",
-                                      disabled=current_step > 0)
+                ["Dijkstra", "A*", "Tie"], index=None,
+                horizontal=True, key=f"prediction_{rid}",
+                                    disabled=current_step > 0)
                 if prediction is None:
                     st.info("Make your prediction to unlock the race." if current_step == 0
                             else "Press Restart to play a new prediction round.")
@@ -659,14 +661,14 @@ with right:
                 st.info("🔵 **A\\*** reached the destination first! Dijkstra is still searching…")
 
             st.select_slider("Playback speed", options=["Fast", "Normal", "Slow"],
-                             value="Normal", key="playback_speed")
+            value="Normal", key="playback_speed")
 
             p1, p2 = st.columns(2)
             race_done = current_step >= total_steps
             p1.button("▶ Next Step", use_container_width=True,
-                      disabled=race_done or not can_play, on_click=advance_step)
+            disabled=race_done or not can_play, on_click=advance_step)
             p2.button("⏸ Pause" if ss["autoplay"] else "⏩ Auto Play", use_container_width=True,
-                      disabled=race_done or not can_play, on_click=toggle_autoplay)
+                disabled=race_done or not can_play, on_click=toggle_autoplay)
             st.button("↻ Restart", use_container_width=True, on_click=restart_race)
 
             if ss["race_finished"]:
@@ -684,12 +686,12 @@ with right:
                     optimal = data["dijkstra"]["cost_m"]
                     acc = accuracy_pct(guess, optimal)
                     msg = (f"🎯 Optimal: {fmt_distance(optimal)}, your guess: "
-                           f"{fmt_distance(float(guess))} → {acc:.0f}% accurate")
+                            f"{fmt_distance(float(guess))} → {acc:.0f}% accurate")
                     (st.success if acc >= 80 else st.error)(msg)
 
             if is_demo:
                 st.caption("⚠️ Experimental demo data: not real algorithm output, "
-                           "and the red / blue lines are not road routes.")
+                            "and the red / blue lines are not road routes.")
 
 with left:
     with st.container(border=True):
@@ -704,8 +706,8 @@ with left:
 
         m = build_map(step=map_step, show_race=race_visible, show_d=show_d, show_a=show_a)
         map_data = st_folium(m, width=None, height=600,
-                             key=f"main_route_map_{ss['map_version']}",
-                             returned_objects=["last_clicked"])
+                                key=f"main_route_map_{ss['map_version']}",
+                                returned_objects=["last_clicked"])
 
 
 # ==========================================
@@ -771,26 +773,26 @@ with k3:
             if chart_rows:
                 chart = pd.DataFrame(chart_rows)
                 st.bar_chart(chart, x="Algorithm", y="Visited", horizontal=True,
-                             height=180, color="#4a86e8")
+                    height=180, color="#4a86e8")
             else:
                 st.info("No algorithm results are available to chart.")
 
             if cmp_data["is_demo"]:
                 st.caption("Experimental demo values. Distance and time appear only "
-                           "for real algorithm results.")
+                            "for real algorithm results.")
 
             elif (ss["race_finished"] or not compare) and compare and view_d["found"] and view_a["found"]:
                 # Definition-of-done checks from the README
                 costs_match = math.isclose(view_d["cost_m"], view_a["cost_m"],
-                                           rel_tol=1e-6, abs_tol=1e-6)
+                                    rel_tol=1e-6, abs_tol=1e-6)
                 astar_ok = view_a["visited_count"] <= view_d["visited_count"]
                 c1, c2 = st.columns(2)
                 with c1:
                     st.badge("Costs match", icon="✅" if costs_match else "⚠️",
-                             color="green" if costs_match else "orange")
+                                color="green" if costs_match else "orange")
                 with c2:
                     st.badge("A* visited ≤ Dijkstra", icon="✅" if astar_ok else "⚠️",
-                             color="green" if astar_ok else "orange")
+                                color="green" if astar_ok else "orange")
 
 
 # ==========================================
