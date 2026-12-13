@@ -1,8 +1,22 @@
 # GPS Guess Shortest Path
 
-Hand-written **Dijkstra** and **A\*** shortest-path algorithms running on real OpenStreetMap road networks (default cached area: **Fayoum Center, Egypt** — 5,568 nodes, 14,935 edges), paired with a **Streamlit + Folium** map visualizer and interactive game modes.
+An educational project for implementing and comparing custom **Dijkstra** and **A\*** shortest-path algorithms on OpenStreetMap road networks (default cached area: **Fayoum Center, Egypt** — 5,568 nodes, 14,935 edges), paired with a **Streamlit + Folium** map visualizer and interactive game modes. The custom algorithms are pending; Demo Mode currently supplies clearly labeled synthetic visualization data.
 
 The primary focus of this project is **algorithm correctness, complexity analysis, and empirical comparison** (80% algorithms & testing, 20% UI).
+
+---
+
+## Streamlit App
+
+The app provides **Home** (interactive map, route selection, and race), **Algorithms**
+(educational Dijkstra and A* explanations), **Comparison** (route metrics and charts),
+and **About** (project and documented team roles).
+
+Demo Mode remains available while the custom algorithms are pending. Its search points
+and visited-node counts are **DEMO / SYNTHETIC DATA** for illustration only; they are
+not algorithm results. Demo Mode does not generate route distance or execution-time
+metrics. The Comparison page is structured to accept `RunResult` values when actual
+algorithm runs become available.
 
 ---
 
@@ -10,6 +24,7 @@ The primary focus of this project is **algorithm correctness, complexity analysi
 
 - [GPS Guess Shortest Path](#gps-guess-shortest-path)
   - [Table of Contents](#table-of-contents)
+  - [Streamlit App](#streamlit-app)
   - [Project Rules (Non-Negotiable)](#project-rules-non-negotiable)
   - [Shared Algorithm Contract (Day 1 Rule)](#shared-algorithm-contract-day-1-rule)
   - [Repository Structure](#repository-structure)
