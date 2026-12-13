@@ -673,7 +673,7 @@ st.write(
     "on a real OpenStreetMap road network."
 )
 with st.container(horizontal=True):
-    st.badge("Real algorithms", icon=":material/check_circle:", color="green")
+    # st.badge("Real algorithms", icon=":material/check_circle:", color="green")
     st.badge(algorithm, icon=":material/route:", color="gray")
 
 
