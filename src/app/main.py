@@ -1,73 +1,86 @@
-"""Avengers Path — Dijkstra vs A* (pure Streamlit, no custom CSS / HTML).
+"""Avengers Path — Dijkstra vs A* shortest-path visualizer.
 
 Run from the repo root:
     streamlit run src/app/main.py
 """
+
+from __future__ import annotations
+
 import math
 import random
-import time
+import sys
+from pathlib import Path
+from typing import Any
 
-import folium
 import pandas as pd
 import streamlit as st
-from streamlit_folium import st_folium
 
+_REPO_ROOT = str(Path(__file__).resolve().parents[2])
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+from src.app.map_component import (
+    route_map,
+    sample_visited_coords,
+    serialize_path_coords,
+)
 from src.data.graph import load_graph, snap
-
 
 # ==========================================
 # 1. Page configuration
 # ==========================================
 
-st.set_page_config(page_title="Avengers Path", page_icon="🗺️", layout="wide")
+st.set_page_config(
+    page_title="Avengers Path — Dijkstra vs A*",
+    page_icon=":material/map:",
+    layout="wide",
+)
 
 
 # ==========================================
 # 2. Constants
 # ==========================================
 
-RACE_MODE = "🏁 Algorithm Race"
-PREDICT_MODE = "🔮 Predict the Winner"
-BEAT_MODE = "🎯 Beat the Algorithm"
+RACE_MODE = "Algorithm race"
+PREDICT_MODE = "Predict the winner"
+BEAT_MODE = "Beat the algorithm"
 
-SPEED_DELAY = {"Fast": 0.01, "Normal": 0.15, "Slow": 0.6}
-FRAMES = 20          # max animation steps for the race
-MAX_DOTS = 600    # max visited dots drawn per algorithm
-
-DIJ_COLOR = "#e0605a"   # red  (Dijkstra)
-AST_COLOR = "#4a86e8"   # blue (A*)
-DIJ_DARK = "#9c2f2a"
-AST_DARK = "#2a57a6"
-FAYOUM_CENTER = [29.3084, 30.8428]
+DIJ_COLOR = "#e0605a"  # red  (Dijkstra)
+AST_COLOR = "#4a86e8"  # blue (A*)
+FAYOUM_CENTER = (29.3084, 30.8428)
+ROUTE_MAP_KEY = "route_map"
 
 
 # ==========================================
 # 3. Graph + session state
 # ==========================================
 
+
 @st.cache_resource(show_spinner="Loading road network…")
 def get_graph():
     return load_graph()
 
 
-DEFAULTS = {
+DEFAULTS: dict[str, Any] = {
+    "algorithm": "Compare Both",
     "start": None,
     "destination": None,
-    "last_processed_click": None,
     "source_node": None,
     "target_node": None,
-    "race_data": None,          # {"dijkstra": view, "astar": view, "is_demo": bool}
-    "race_step": 0,
-    "race_started": False,
-    "race_finished": False,
-    "autoplay": False,
+    "race_data": None,  # {"dijkstra": view, "astar": view, "is_demo": bool}
+    "route_id": 0,
     "round_id": 0,
+    "clear_nonce": 0,
+    "race_started": False,
+    "race_locked": False,
+    "race_finished": False,
     "round_scored": False,
+    "route_error": None,
+    "route_notice": None,
     "score": 0,
     "rounds_played": 0,
     "best_accuracy": 0,
     "active_game": RACE_MODE,
-    "map_version": 0,
     "welcomed": False,
 }
 for key, value in DEFAULTS.items():
@@ -80,12 +93,17 @@ ss = st.session_state
 # 4. Result views (same shape for demo and real)
 # ==========================================
 
-def view_from_result(res):
+
+def view_from_result(res) -> dict[str, Any]:
     """RunResult -> UI view. REAL data."""
+    visited = list(res.visited_coords)
+    path = list(res.path_coords)
     return {
         "name": res.name,
-        "visited_coords": list(res.visited_coords),
-        "path_coords": list(res.path_coords),
+        "visited_coords": visited,
+        "path_coords": path,
+        "sampled_dots": sample_visited_coords(visited),
+        "serialized_path": serialize_path_coords(path),
         "cost_m": res.cost_m,
         "elapsed_ms": res.elapsed_ms,
         "found": res.found,
@@ -95,30 +113,44 @@ def view_from_result(res):
     }
 
 
-def view_from_demo(name, visited, path):
+def view_from_demo(name: str, visited, path) -> dict[str, Any]:
     """Synthetic view. NOT real algorithm output."""
+    visited_list = list(visited)
+    path_list = list(path)
     return {
         "name": name,
-        "visited_coords": list(visited),
-        "path_coords": list(path),
+        "visited_coords": visited_list,
+        "path_coords": path_list,
+        "sampled_dots": sample_visited_coords(visited_list),
+        "serialized_path": serialize_path_coords(path_list),
         "cost_m": None,
         "elapsed_ms": None,
         "found": True,
-        "visited_count": len(visited),
+        "visited_count": len(visited_list),
         "real": False,
         "selected": True,
     }
 
 
-def empty_real_view(name):
+def empty_real_view(name: str) -> dict[str, Any]:
     return {
-        "name": name, "visited_coords": [], "path_coords": [], "cost_m": None,
-        "elapsed_ms": None, "found": False, "visited_count": 0, "real": True,
+        "name": name,
+        "visited_coords": [],
+        "path_coords": [],
+        "sampled_dots": [],
+        "serialized_path": [],
+        "cost_m": None,
+        "elapsed_ms": None,
+        "found": False,
+        "visited_count": 0,
+        "real": True,
         "selected": False,
     }
 
 
-def generate_demo_data(start, destination):
+def generate_demo_data(
+    start: tuple[float, float], destination: tuple[float, float]
+) -> dict[str, Any]:
     """Illustrative points for the race. NOT real road-network search results."""
     rng = random.Random(f"{start}-{destination}")
     s_lat, s_lon = start
@@ -129,38 +161,50 @@ def generate_demo_data(start, destination):
     ux, uy = d_lat / length, (d_lon * cos_lat) / length
     px, py = -uy, ux
 
-    def offset(base, north, east):
+    def offset(
+        base: tuple[float, float], north: float, east: float
+    ) -> tuple[float, float]:
         return (base[0] + north, base[1] + east / cos_lat)
 
-    # Dijkstra: grows like a circle around the start
-    dijkstra = []
+    dijkstra_pts = []
     for i in range(30):
         t = (i + 1) / 30
         radius = length * 0.9 * math.sqrt(t)
         angle = i * 2.399963 + rng.uniform(-0.2, 0.2)
-        dijkstra.append(offset(start, radius * math.cos(angle), radius * math.sin(angle)))
+        dijkstra_pts.append(
+            offset(start, radius * math.cos(angle), radius * math.sin(angle))
+        )
 
-    # A*: stays near the corridor toward the destination
-    astar = []
+    astar_pts = []
     for i in range(12):
         t = (i + 1) / 13
         lateral = rng.uniform(-0.06, 0.06) * length
-        astar.append(offset(start, t * length * ux + lateral * px,
-                            t * length * uy + lateral * py))
+        astar_pts.append(
+            offset(
+                start,
+                t * length * ux + lateral * px,
+                t * length * uy + lateral * py,
+            )
+        )
 
-    def make_path(amplitude, sign):
+    def make_path(amplitude: float, sign: float) -> list[tuple[float, float]]:
         pts = [start]
         for i in range(1, 6):
             t = i / 6
             bend = amplitude * length * (sign if i % 2 == 0 else -sign)
-            pts.append(offset(start, t * length * ux + bend * px,
-                              t * length * uy + bend * py))
+            pts.append(
+                offset(
+                    start,
+                    t * length * ux + bend * px,
+                    t * length * uy + bend * py,
+                )
+            )
         pts.append(destination)
         return pts
 
     return {
-        "dijkstra": view_from_demo("Dijkstra", dijkstra, make_path(0.05, 1)),
-        "astar": view_from_demo("A*", astar, make_path(0.035, -1)),
+        "dijkstra": view_from_demo("Dijkstra", dijkstra_pts, make_path(0.05, 1)),
+        "astar": view_from_demo("A*", astar_pts, make_path(0.035, -1)),
         "is_demo": True,
     }
 
@@ -169,73 +213,73 @@ def generate_demo_data(start, destination):
 # 5. Real algorithms (teammates' code)
 # ==========================================
 
+
 def load_algorithms():
     found, errors = {}, {}
     try:
         from src.algorithms.Dijkstra import dijkstra
+
         found["Dijkstra"] = dijkstra
     except ImportError as exc:
         errors["Dijkstra"] = str(exc)
     try:
         from src.algorithms.Astar import astar
+
         found["A*"] = astar
     except ImportError as exc:
         errors["A*"] = str(exc)
     return found, errors
 
 
-def run_real(graph, source, target, selected_algorithm):
+def run_real(graph, source: int, target: int, selected_algorithm: str):
     algos, import_errors = load_algorithms()
-    required = ("Dijkstra", "A*") if selected_algorithm == "Compare Both" else (selected_algorithm,)
+    required = (
+        ("Dijkstra", "A*")
+        if selected_algorithm == "Compare Both"
+        else (selected_algorithm,)
+    )
     missing = [n for n in required if n not in algos]
 
     if missing:
-        details = "; ".join(f"{n}: {import_errors[n]}" for n in missing if n in import_errors)
+        details = "; ".join(
+            f"{n}: {import_errors[n]}" for n in missing if n in import_errors
+        )
         message = f"{' and '.join(missing)} not available yet."
         if details:
             message += f" Import details: {details}"
-        return None, message + " Use Demo Mode until the algorithms are ready."
+        return None, message
 
-    data = {"dijkstra": empty_real_view("Dijkstra"),
-            "astar": empty_real_view("A*"), "is_demo": False}
+    data = {
+        "dijkstra": empty_real_view("Dijkstra"),
+        "astar": empty_real_view("A*"),
+        "is_demo": False,
+    }
     try:
         from src.algorithms.interface import run_algorithm
+
         if "Dijkstra" in required:
             data["dijkstra"] = view_from_result(
-                run_algorithm("Dijkstra", algos["Dijkstra"], graph, source, target))
+                run_algorithm("Dijkstra", algos["Dijkstra"], graph, source, target)
+            )
         if "A*" in required:
             data["astar"] = view_from_result(
-                run_algorithm("A*", algos["A*"], graph, source, target))
+                run_algorithm("A*", algos["A*"], graph, source, target)
+            )
     except Exception as exc:
         return None, f"Algorithm error: {type(exc).__name__}: {exc}"
     return data, None
 
 
 # ==========================================
-# 6. Race helpers
+# 6. Race & formatting helpers
 # ==========================================
 
-def counts(data):
-    return len(data["dijkstra"]["visited_coords"]), len(data["astar"]["visited_coords"])
+
+def counts(data: dict[str, Any]) -> tuple[int, int]:
+    return data["dijkstra"]["visited_count"], data["astar"]["visited_count"]
 
 
-def race_geometry(data):
-    biggest = max(*counts(data), 1)
-    per_step = max(1, math.ceil(biggest / FRAMES))
-    return per_step, math.ceil(biggest / per_step)
-
-
-def race_total(data):
-    return race_geometry(data)[1] if data else 0
-
-
-def shown_counts(data, step):
-    per_step, _ = race_geometry(data)
-    n_d, n_a = counts(data)
-    return min(step * per_step, n_d), min(step * per_step, n_a)
-
-
-def get_winner(data):
+def get_winner(data: dict[str, Any]) -> str:
     n_d, n_a = counts(data)
     if n_a < n_d:
         return "A*"
@@ -244,176 +288,293 @@ def get_winner(data):
     return "Tie"
 
 
-def fmt_distance(m):
+def fmt_distance(m: float | None) -> str:
     if m is None or not math.isfinite(m):
         return "—"
     return f"{m / 1000:.2f} km" if m >= 1000 else f"{m:.0f} m"
 
 
-def fmt_time(ms):
+def fmt_time(ms: float | None) -> str:
     return "—" if ms is None else f"{ms:.1f} ms"
 
 
-def accuracy_pct(guess, optimal):
+def accuracy_pct(guess: float, optimal: float | None) -> float:
     if not optimal or not math.isfinite(optimal):
         return 0.0
     return max(0.0, 100.0 - abs(guess - optimal) / optimal * 100.0)
 
 
-# ==========================================
-# 7. Map builder (Folium only)
-# ==========================================
-
-def add_path(m, locations, color, casing, weight, tooltip):
-    folium.PolyLine(locations, color=casing, weight=weight + 4, opacity=1).add_to(m)
-    folium.PolyLine(locations, color=color, weight=weight, opacity=1, tooltip=tooltip).add_to(m)
-
-
-def add_visited(m, coords_list, shown, color, radius, label):
-    subset = coords_list[:shown]
-    stride = max(1, math.ceil(len(subset) / MAX_DOTS))
-    for idx in range(0, len(subset), stride):
-        folium.CircleMarker(
-            location=subset[idx], radius=radius, color=color, weight=1,
-            fill=True, fill_color=color, fill_opacity=0.35,
-            tooltip=f"{label} - visited #{idx + 1}",
-        ).add_to(m)
-
-
-def build_map(step=0, show_race=False, show_d=True, show_a=True):
-    start, destination, data = ss["start"], ss["destination"], ss["race_data"]
-
-    m = folium.Map(location=start or FAYOUM_CENTER, zoom_start=14,
-    control_scale=True, tiles="OpenStreetMap", prefer_canvas=True)
-
-    if start is not None:
-        folium.Marker(start, tooltip="Start Point",
-        icon=folium.Icon(color="green", icon="play")).add_to(m)
-    if destination is not None:
-        folium.Marker(destination, tooltip="Destination",
-        icon=folium.Icon(color="red", icon="flag")).add_to(m)
-
-    if show_race and data:
-        suffix = " (demo)" if data["is_demo"] else ""
-        shown_d, shown_a = shown_counts(data, step)
-        n_d, n_a = counts(data)
-
-        if show_d:
-            add_visited(m, data["dijkstra"]["visited_coords"], shown_d, DIJ_COLOR, 5, f"Dijkstra{suffix}")
-        if show_a:
-            add_visited(m, data["astar"]["visited_coords"], shown_a, AST_COLOR, 4, f"A*{suffix}")
-
-        # Dijkstra is thicker and drawn first, so A* stays visible on top
-        if show_d and shown_d >= n_d and data["dijkstra"]["path_coords"]:
-            add_path(m, data["dijkstra"]["path_coords"], DIJ_COLOR, DIJ_DARK, 9, f"Dijkstra Path{suffix}")
-        if show_a and shown_a >= n_a and data["astar"]["path_coords"]:
-            add_path(m, data["astar"]["path_coords"], AST_COLOR, AST_DARK, 4, f"A* Path{suffix}")
-
-    elif start is not None and destination is not None:
-        folium.PolyLine([start, destination], color="#8a8a92", weight=3, dash_array="8",
-                        tooltip="Direct preview - not a road route").add_to(m)
-
-    if start is not None and destination is not None:
-        m.fit_bounds([start, destination], padding=(60, 60))
-    return m
+def parse_coord_pair(raw: Any) -> tuple[float, float] | None:
+    """Validate a [lat, lon] pair sent from the frontend."""
+    if not isinstance(raw, (list, tuple)) or len(raw) != 2:
+        return None
+    try:
+        lat, lon = float(raw[0]), float(raw[1])
+    except (TypeError, ValueError):
+        return None
+    if not (math.isfinite(lat) and math.isfinite(lon)):
+        return None
+    if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
+        return None
+    return (lat, lon)
 
 
 # ==========================================
-# 8. Reset / game functions
+# 7. State transitions & CCv2 callbacks
 # ==========================================
 
-def reset_simulation():
+
+def reset_simulation() -> None:
     ss["race_data"] = None
-    ss["race_step"] = 0
     ss["race_started"] = False
+    ss["race_locked"] = False
     ss["race_finished"] = False
-    ss["autoplay"] = False
     ss["round_scored"] = False
     ss["round_id"] += 1
 
 
-def reset_points():
-    ss["start"] = ss["destination"] = ss["last_processed_click"] = None
-    ss["source_node"] = ss["target_node"] = None
-    ss["map_version"] += 1
+def reset_points() -> None:
+    ss["start"] = None
+    ss["destination"] = None
+    ss["source_node"] = None
+    ss["target_node"] = None
+    ss["route_error"] = None
+    ss["route_notice"] = None
+    ss["clear_nonce"] += 1
     reset_simulation()
 
 
-def finish_round():
+def restart_race() -> None:
+    ss["race_locked"] = False
+    ss["race_finished"] = False
+    ss["round_scored"] = False
+    ss["round_id"] += 1
+
+
+def finish_round() -> None:
     ss["race_finished"] = True
-    ss["autoplay"] = False
+    ss["race_locked"] = True
     if ss["round_scored"]:
         return
 
-    rid, mode, data = ss["round_id"], ss.get("active_game"), ss["race_data"]
+    rid = ss["round_id"]
+    mode = ss.get("active_game")
+    data = ss["race_data"]
+    compare_active = ss.get("algorithm", "Compare Both") == "Compare Both"
 
-    if mode == PREDICT_MODE and ss.get(f"prediction_{rid}"):
-        ss["rounds_played"] += 1
-        if ss[f"prediction_{rid}"] == get_winner(data):
-            ss["score"] += 1
-    elif mode == BEAT_MODE and data and not data["is_demo"]:
-        acc = accuracy_pct(ss.get(f"guess_{rid}") or 0, data["dijkstra"]["cost_m"])
-        ss["best_accuracy"] = max(ss["best_accuracy"], round(acc))
+    if compare_active and data:
+        if mode == PREDICT_MODE and ss.get(f"prediction_{rid}"):
+            ss["rounds_played"] += 1
+            if ss[f"prediction_{rid}"] == get_winner(data):
+                ss["score"] += 1
+        elif mode == BEAT_MODE and not data["is_demo"]:
+            acc = accuracy_pct(
+                float(ss.get(f"guess_{rid}") or 0), data["dijkstra"]["cost_m"]
+            )
+            ss["best_accuracy"] = max(ss["best_accuracy"], round(acc))
 
     ss["round_scored"] = True
 
 
-def advance_step():
-    total = race_total(ss["race_data"])
-    if total and ss["race_step"] < total:
-        ss["race_step"] += 1
-    if total and ss["race_step"] >= total:
+def compute_route(
+    start: tuple[float, float],
+    destination: tuple[float, float],
+    selected_algorithm: str,
+) -> None:
+    """Snap coordinates, run selected algorithm(s), and stage race payload."""
+    ss["route_error"] = None
+    ss["route_notice"] = None
+
+    if start == destination:
+        ss["route_error"] = "Choose two different locations for start and destination."
+        return
+
+    try:
+        graph = get_graph()
+        source = snap(graph, *start)
+        target = snap(graph, *destination)
+        data, error = run_real(graph, source, target, selected_algorithm)
+    except Exception as exc:
+        ss["route_error"] = (
+            f"Could not load or process the road network: {type(exc).__name__}: {exc}"
+        )
+        return
+
+    if error or data is None:
+        ss["route_error"] = error or "Could not compute route."
+        return
+
+    ss["start"] = start
+    ss["destination"] = destination
+    ss["source_node"] = source
+    ss["target_node"] = target
+    ss["race_data"] = data
+    ss["route_id"] += 1
+    ss["round_id"] += 1
+    ss["race_started"] = True
+    ss["race_locked"] = False
+    ss["race_finished"] = False
+    ss["round_scored"] = False
+
+    show_d = selected_algorithm in ("Compare Both", "Dijkstra")
+    show_a = selected_algorithm in ("Compare Both", "A*")
+    views = ([data["dijkstra"]] if show_d else []) + ([data["astar"]] if show_a else [])
+    if views and not any(v["found"] for v in views):
+        ss["route_notice"] = (
+            "warning",
+            "No road route found between the snapped nodes.",
+        )
+    else:
+        ss["route_notice"] = (
+            "success",
+            "Route computed successfully , \n Press Auto play or Next step under the map.",
+        )
+
+
+def handle_find_route() -> None:
+    comp = ss.get(ROUTE_MAP_KEY)
+    payload = comp.get("find_route") if comp else None
+    if not isinstance(payload, dict):
+        return
+    start = parse_coord_pair(payload.get("start"))
+    destination = parse_coord_pair(payload.get("destination"))
+    if start is None or destination is None:
+        ss["route_error"] = (
+            "Select both a valid start point and destination on the map."
+        )
+        return
+    compute_route(start, destination, ss.get("algorithm", "Compare Both"))
+
+
+def handle_clear_route() -> None:
+    comp = ss.get(ROUTE_MAP_KEY)
+    if comp and comp.get("clear_route") is not None:
+        reset_points()
+
+
+def handle_race_started() -> None:
+    comp = ss.get(ROUTE_MAP_KEY)
+    payload = comp.get("race_started") if comp else None
+    if isinstance(payload, dict) and payload.get("round_id") == ss["round_id"]:
+        ss["race_locked"] = True
+
+
+def handle_race_completed() -> None:
+    comp = ss.get(ROUTE_MAP_KEY)
+    payload = comp.get("race_completed") if comp else None
+    if isinstance(payload, dict) and payload.get("round_id") == ss["round_id"]:
         finish_round()
 
 
-def toggle_autoplay():
-    ss["autoplay"] = not ss["autoplay"]
+def handle_race_restarted() -> None:
+    comp = ss.get(ROUTE_MAP_KEY)
+    payload = comp.get("race_restarted") if comp else None
+    if isinstance(payload, dict) and payload.get("round_id") == ss["round_id"]:
+        restart_race()
 
 
-def restart_race():
-    ss["race_step"] = 0
-    ss["race_finished"] = False
-    ss["autoplay"] = False
-    ss["round_scored"] = False
-    ss["round_id"] += 1
+def handle_algorithm_change() -> None:
+    """Recompute automatically if the user switches to an algorithm not yet run."""
+    data = ss.get("race_data")
+    if not (data and ss.get("start") and ss.get("destination")):
+        return
+    selected_algorithm = ss.get("algorithm", "Compare Both")
+    needs_d = selected_algorithm in ("Compare Both", "Dijkstra")
+    needs_a = selected_algorithm in ("Compare Both", "A*")
+    missing_d = needs_d and not data["dijkstra"].get("selected", False)
+    missing_a = needs_a and not data["astar"].get("selected", False)
+    if missing_d or missing_a:
+        compute_route(ss["start"], ss["destination"], selected_algorithm)
+
+
+def build_race_payload(
+    data: dict[str, Any],
+    *,
+    algorithm: str,
+    compare: bool,
+    show_d: bool,
+    show_a: bool,
+    unlocked: bool,
+    lock_reason: str,
+    needs_lock: bool,
+) -> dict[str, Any]:
+    """Build JSON payload consumed by the persistent CCv2 Leaflet component."""
+    view_d = data["dijkstra"]
+    view_a = data["astar"]
+    return {
+        "route_id": ss["route_id"],
+        "round_id": ss["round_id"],
+        "algorithm": algorithm,
+        "compare": compare,
+        "show_d": show_d,
+        "show_a": show_a,
+        "unlocked": unlocked,
+        "lock_reason": lock_reason,
+        "needs_lock": needs_lock,
+        "completed": ss["race_finished"],
+        "dijkstra": {
+            "total": view_d["visited_count"],
+            "dots": view_d.get("sampled_dots", []),
+            "path": view_d.get("serialized_path", []),
+            "found": view_d["found"],
+        },
+        "astar": {
+            "total": view_a["visited_count"],
+            "dots": view_a.get("sampled_dots", []),
+            "path": view_a.get("serialized_path", []),
+            "found": view_a["found"],
+        },
+    }
 
 
 # ==========================================
-# 9. Native UI pieces
+# 8. Native UI pieces
 # ==========================================
 
-def location_box(title, icon, coords, active):
+
+def location_box(
+    title: str, icon: str, coords: tuple[float, float] | None, node_id: int | None
+) -> None:
     with st.container(border=True):
-        label = f"{icon} **{title}**" + ("  ← next click" if active else "")
-        st.markdown(label)
-        st.caption(f"{coords[0]:.6f}, {coords[1]:.6f}" if coords else "Click the map to set")
+        st.markdown(f"{icon} **{title}**")
+        if coords is not None:
+            st.caption(f"{coords[0]:.6f}, {coords[1]:.6f}")
+            if node_id is not None:
+                st.caption(f"Snapped node: `{node_id}`")
+        else:
+            st.caption("Pick on the map, then press Find route")
 
 
-def lane(name, icon, shown, total):
-    pct = shown / total if total else 0.0
-    done = " ✓" if total and shown >= total else ""
-    st.progress(pct, text=f"{icon} {name}: {shown}/{total} nodes{done}")
-
-
-def algo_card(name, icon, view, shown, is_winner):
-    """Comparison card. Distance and time appear only for REAL results."""
-    with st.container(border=True):
-        st.subheader(f"{icon} {name}" + ("  🏆" if is_winner else ""))
+def algo_card(
+    name: str,
+    color_label: str,
+    view: dict[str, Any] | None,
+    *,
+    revealed: bool,
+    is_winner: bool,
+) -> None:
+    """Comparison card. Distance and time reveal once playback finishes."""
+    with st.container(border=True, height="stretch"):
+        header = f"{color_label} {name}"
+        if is_winner:
+            header += " :material/emoji_events:"
+        st.subheader(header)
 
         selected = bool(view) and view.get("selected", True)
-        n_total = view["visited_count"] if selected else 0
-        finished = selected and shown >= n_total
 
         if not selected:
             distance = elapsed = "—"
             visited_label = "Not run"
-        elif view["real"] and finished:
+        elif view and view["real"] and revealed:
             distance = fmt_distance(view["cost_m"]) if view["found"] else "No route"
             elapsed = fmt_time(view["elapsed_ms"])
-            visited_label = f"{shown} nodes"
+            visited_label = f"{view['visited_count']:,} nodes"
+        elif view and not view["real"] and revealed:
+            distance = elapsed = "—"
+            visited_label = f"{view['visited_count']:,} nodes"
         else:
             distance = elapsed = "—"
-            visited_label = f"{shown} nodes" if selected else "Not run"
+            visited_label = "Pending playback"
 
         c1, c2, c3 = st.columns(3)
         with c1:
@@ -426,28 +587,37 @@ def algo_card(name, icon, view, shown, is_winner):
             st.caption("Visited")
             st.markdown(f"**{visited_label}**")
 
-        if selected and not view["real"]:
+        if selected and not revealed:
+            st.caption(
+                "Press Auto play or Finish under the map to reveal final metrics."
+            )
+        elif selected and view and not view["real"]:
             st.caption("Distance and time appear in real mode only.")
         elif not selected:
             st.caption("This algorithm was not selected, so it was not executed.")
 
+
 # ==========================================
-# 10. Welcome dialog (once per session)
+# 9. Welcome dialog (once per session)
 # ==========================================
 
-@st.dialog("Welcome to Avengers Path 🗺️")
-def welcome_dialog():
-    st.write("Avengers Path finds routes on a real street network and "
-    "**compares pathfinding algorithms**.")
+
+@st.dialog("Welcome to Avengers Path")
+def welcome_dialog() -> None:
+    st.write(
+        "Avengers Path finds shortest routes on a real OpenStreetMap street network "
+        "and **compares Dijkstra and A\\*** side by side."
+    )
     st.markdown(
         "**How to use**\n"
-        "1. Click the map to set the **Start** point.\n"
-        "2. Click again to set the **Destination**.\n"
-        "3. Press **Find Route**, then play the race in **Game Mode**.\n"
-        "4. Click the map again (or **Clear Selection**) to start over."
+        "1. **Left-click** the map to set the **Start point** (cached locally without reloading).\n"
+        "2. **Left-click** again to set the **Destination**.\n"
+        "3. **Right-click drag**, **two-finger touchpad swipe**, or **Space + drag** to move the map (pinch or scroll to zoom).\n"
+        "4. Press **Find route** above the map, then use **Auto play**, **Next step**, or **Finish** below."
     )
-    st.caption("Demo Mode uses synthetic data. It is not real algorithm output.")
-    if st.button("🚀 Start exploring", type="primary", use_container_width=True):
+    if st.button(
+        "Start exploring", type="primary", icon=":material/explore:", width="stretch"
+    ):
         st.rerun()
 
 
@@ -457,36 +627,36 @@ if not ss["welcomed"]:
 
 
 # ==========================================
-# 11. Sidebar
+# 10. Sidebar
 # ==========================================
 
 with st.sidebar:
-    st.title("🗺️ Avengers Path")
-    st.caption("Dijkstra vs A* Pathfinding")
+    st.title("Avengers Path")
+    st.caption("Dijkstra vs A* pathfinding")
     st.divider()
 
     st.subheader("Route settings")
     algorithm = st.selectbox(
         "Pathfinding algorithm",
         ["Compare Both", "Dijkstra", "A*"],
+        key="algorithm",
+        on_change=handle_algorithm_change,
     )
-    if algorithm.startswith("Bidirectional"):
-        st.warning("Not implemented yet. Waiting for the team.")
 
-    st.divider()
-    st.subheader("Visualization mode")
+    # st.divider()
+    # st.subheader("Visualization mode")
     demo_mode = False
-    st.success("Real algorithm mode")
+    # st.success("Real algorithm mode", icon=":material/check_circle:")
 
     st.divider()
     st.subheader("Instructions")
     st.markdown(
-        "1. Click the map: Start.\n"
-        "2. Click again: Destination.\n"
-        "3. Press Find Route.\n"
-        "4. Click again to start a new route."
+        "1. **Left-click** the map: Start point.\n"
+        "2. **Left-click** again: Destination.\n"
+        "3. **Move map:** right-click drag, two-finger touchpad swipe, or Space + drag.\n"
+        "4. Press **Find route**, then play or step through the search."
     )
-    st.caption("Theme: use the ⋮ menu → Settings.")
+    st.caption("Theme: use the menu → Settings.")
 
 compare = algorithm == "Compare Both"
 show_d = algorithm in ("Compare Both", "Dijkstra")
@@ -494,23 +664,20 @@ show_a = algorithm in ("Compare Both", "A*")
 
 
 # ==========================================
-# 12. Header
+# 11. Header
 # ==========================================
 
 st.title("Avengers Path")
-st.write("Find and compare the shortest routes using **Dijkstra** and **A\\*** "
-    "on a real OpenStreetMap road network.")
-b1, b2, _ = st.columns([1, 1, 6])
-with b1:
-    if demo_mode:
-        st.badge("Demo data", icon="🧪", color="orange")
-    else:
-        st.badge("Real algorithms", icon="✅", color="green")
-with b2:
-    st.badge(algorithm.split(" 🔒")[0], color="gray")
+st.write(
+    "Find and compare the shortest routes using **Dijkstra** and **A\\*** "
+    "on a real OpenStreetMap road network."
+)
+with st.container(horizontal=True):
+    st.badge("Real algorithms", icon=":material/check_circle:", color="green")
+    st.badge(algorithm, icon=":material/route:", color="gray")
 
 
-def is_race_visible():
+def is_race_visible() -> bool:
     data = ss["race_data"]
     return bool(ss["race_started"] and data and data["is_demo"] == demo_mode)
 
@@ -519,298 +686,361 @@ race_visible = is_race_visible()
 
 
 # ==========================================
-# 13. Main layout: map (left) + controls (right)
+# 12. Main layout: map (left) + controls (right)
 # ==========================================
-# The right column runs first so Find Route updates state before the map is built.
+# Render the right column first so Game Mode inputs determine whether playback is
+# unlocked before the persistent map component receives its updated data prop.
 
 left, right = st.columns([2, 1], gap="large")
+
+can_play = True
+lock_reason = ""
+needs_lock = False
 
 with right:
 
     # ---------- Mission Control ----------
     with st.container(border=True):
-        st.subheader("🧭 Mission Control")
-        st.caption("Click the map: first Start, then Destination.")
+        st.subheader(":material/explore: Mission control")
+        st.caption("Pick two points on the map, then press Find route to compute.")
 
-        next_is_start = ss["start"] is None or ss["destination"] is not None
-        location_box("Start Point", "🟢", ss["start"], next_is_start)
-        location_box("Destination", "🔴", ss["destination"], not next_is_start)
+        location_box(
+            "Start point", ":material/play_circle:", ss["start"], ss["source_node"]
+        )
+        location_box(
+            "Destination", ":material/flag:", ss["destination"], ss["target_node"]
+        )
 
-        if ss["start"] is None:
-            st.info("👉 Click the map to set the **Start Point**.")
-        elif ss["destination"] is None:
-            st.info("👉 Now click the map to set the **Destination**.")
-        else:
-            st.success("✅ Ready! Press **Find Route**. Clicking the map again starts a new route.")
-
-        c1, c2 = st.columns(2)
-        find_clicked = c1.button("🔍 Find Route", type="primary", use_container_width=True)
-        c2.button("✖ Clear Selection", use_container_width=True, on_click=reset_points)
-
-        if find_clicked:
-            if ss["start"] is None:
-                st.warning("Please select a Start Point.")
-            elif ss["destination"] is None:
-                st.warning("Please select a Destination.")
-            elif ss["start"] == ss["destination"]:
-                st.warning("Choose two different locations.")
-            elif algorithm.startswith("Bidirectional"):
-                st.warning("Bidirectional Dijkstra is not implemented yet.")
+        if ss["route_error"]:
+            st.error(ss["route_error"], icon=":material/error:")
+        elif ss["route_notice"]:
+            level, msg = ss["route_notice"]
+            if level == "warning":
+                st.warning(msg, icon=":material/warning:")
             else:
-                start, destination = ss["start"], ss["destination"]
-                reset_simulation()
+                st.success(msg, icon=":material/check_circle:")
+        else:
+            st.info(
+                "Click Start and Destination on the map, then press **Find route**.",
+                icon=":material/touch_app:",
+            )
 
-                if demo_mode:
-                    ss["race_data"] = generate_demo_data(start, destination)
-                    ss["race_started"] = True
-                    st.success("Demo simulation is ready!")
-                else:
-                    try:
-                        with st.spinner("Loading road network and finding route…"):
-                            graph = get_graph()
-                            source = snap(graph, *start)
-                            target = snap(graph, *destination)
-                            ss["source_node"], ss["target_node"] = source, target
-                            data, error = run_real(graph, source, target, algorithm)
-
-                        if error:
-                            st.error(error)
-                        else:
-                            ss["race_data"] = data
-                            ss["race_started"] = True
-                            views = ([data["dijkstra"]] if show_d else []) + \
-                                    ([data["astar"]] if show_a else [])
-                            if views and not any(v["found"] for v in views):
-                                st.warning("No route found by the selected algorithm(s).")
-                            else:
-                                st.success("Route computed with the selected real algorithm(s)!")
-                            st.caption(f"Snapped nodes: {source} → {target}")
-                    except Exception as exc:
-                        st.error(f"Could not load or process the road network: "
-                        f"{type(exc).__name__}: {exc}")
-
-                race_visible = is_race_visible()
+        st.button(
+            "Clear route",
+            icon=":material/close:",
+            width="stretch",
+            disabled=ss["start"] is None and ss["race_data"] is None,
+            on_click=reset_points,
+        )
 
     # ---------- Game Mode ----------
     with st.container(border=True):
-        st.subheader("🎮 Game Mode")
-        st.caption("Race Dijkstra against A* step by step.")
+        st.subheader(":material/sports_esports: Game mode")
+        st.caption("Race Dijkstra against A* smoothly without reloading the map.")
 
         active = ss.get("active_game", RACE_MODE)
         if active == PREDICT_MODE:
-            st.badge(f"Score {ss['score']} / {ss['rounds_played']}", icon="🏆", color="violet")
+            st.badge(
+                f"Score {ss['score']} / {ss['rounds_played']}",
+                icon=":material/emoji_events:",
+                color="violet",
+            )
         elif active == BEAT_MODE and ss["best_accuracy"]:
-            st.badge(f"Best {ss['best_accuracy']}%", icon="🎯", color="violet")
+            st.badge(
+                f"Best {ss['best_accuracy']}%",
+                icon=":material/target:",
+                color="violet",
+            )
 
         if not race_visible:
-            st.info("Select two locations, then click **Find Route** to start.")
+            st.info(
+                "Select two locations on the map, then click **Find route** to start.",
+                icon=":material/info:",
+            )
 
         elif not compare:
-            st.info("Select **Compare Both** in the sidebar to play the race.")
+            st.info(
+                "Select **Compare Both** in the sidebar to play race games. "
+                "You can still play, step, or finish the selected algorithm under the map.",
+                icon=":material/info:",
+            )
 
         else:
             data = ss["race_data"]
             is_demo = data["is_demo"]
             n_d, n_a = counts(data)
-            total_steps = race_total(data)
-            current_step = ss["race_step"]
-            shown_d, shown_a = shown_counts(data, current_step)
 
             modes = [RACE_MODE, PREDICT_MODE] + ([] if is_demo else [BEAT_MODE])
-            game_mode = st.radio("Game type", modes,
-            key=f"game_mode_{'demo' if is_demo else 'real'}",
-                            label_visibility="collapsed")
-            ss["active_game"] = game_mode
-
-            if is_demo:
-                st.caption("🎯 Beat the Algorithm needs real algorithm results.")
+            game_mode = st.segmented_control(
+                "Game mode",
+                modes,
+                default=modes[0],
+                required=True,
+                key=f"game_mode_{'demo' if is_demo else 'real'}",
+                label_visibility="collapsed",
+                disabled=ss["race_locked"] and not ss["race_finished"],
+            )
+            ss["active_game"] = game_mode or RACE_MODE
 
             rid = ss["round_id"]
-            prediction, guess = None, 0
+            prediction: str | None = None
+            guess: float = 0.0
+            inputs_locked = ss["race_locked"] or ss["race_finished"]
 
-            if game_mode == PREDICT_MODE:
-                prediction = st.radio("🔮 Who will visit fewer nodes?",
-                ["Dijkstra", "A*", "Tie"], index=None,
-                horizontal=True, key=f"prediction_{rid}",
-                                    disabled=current_step > 0)
+            if ss["active_game"] == PREDICT_MODE:
+                needs_lock = True
+                prediction = st.segmented_control(
+                    "Who will visit fewer nodes?",
+                    ["Dijkstra", "A*", "Tie"],
+                    key=f"prediction_{rid}",
+                    disabled=inputs_locked,
+                )
                 if prediction is None:
-                    st.info("Make your prediction to unlock the race." if current_step == 0
-                            else "Press Restart to play a new prediction round.")
+                    can_play = False
+                    lock_reason = (
+                        "Make your prediction in Game mode to unlock playback."
+                    )
+                    st.info(
+                        (
+                            lock_reason
+                            if not inputs_locked
+                            else "Press Restart to play a new prediction round."
+                        ),
+                        icon=":material/psychology:",
+                    )
 
-            elif game_mode == BEAT_MODE:
-                guess = st.number_input("🎯 Guess the shortest distance (meters)",
-                                        min_value=0, step=100, key=f"guess_{rid}",
-                                        disabled=current_step > 0)
+            elif ss["active_game"] == BEAT_MODE:
+                needs_lock = True
+                guess = float(
+                    st.number_input(
+                        "Guess the shortest distance (meters)",
+                        min_value=0,
+                        step=100,
+                        key=f"guess_{rid}",
+                        disabled=inputs_locked,
+                    )
+                )
                 if not guess:
-                    st.info("Enter your guess to unlock the race." if current_step == 0
-                            else "Press Restart to play a new round.")
-
-            can_play = (game_mode == RACE_MODE
-                        or (game_mode == PREDICT_MODE and prediction is not None)
-                        or (game_mode == BEAT_MODE and bool(guess)))
-
-            h1, h2, h3 = st.columns(3)
-            h1.metric("Step", f"{current_step}/{total_steps}")
-            h2.metric("Visited", shown_d + shown_a)
-            h3.metric("Progress", f"{int(current_step / total_steps * 100) if total_steps else 0}%")
-
-            lane("Dijkstra", "🔴", shown_d, n_d)
-            lane("A*", "🔵", shown_a, n_a)
-
-            if shown_a >= n_a and shown_d < n_d:
-                st.info("🔵 **A\\*** reached the destination first! Dijkstra is still searching…")
-
-            st.select_slider("Playback speed", options=["Fast", "Normal", "Slow"],
-            value="Normal", key="playback_speed")
-
-            p1, p2 = st.columns(2)
-            race_done = current_step >= total_steps
-            p1.button("▶ Next Step", use_container_width=True,
-            disabled=race_done or not can_play, on_click=advance_step)
-            p2.button("⏸ Pause" if ss["autoplay"] else "⏩ Auto Play", use_container_width=True,
-                disabled=race_done or not can_play, on_click=toggle_autoplay)
-            st.button("↻ Restart", use_container_width=True, on_click=restart_race)
+                    can_play = False
+                    lock_reason = (
+                        "Enter your distance guess in Game mode to unlock playback."
+                    )
+                    st.info(
+                        (
+                            lock_reason
+                            if not inputs_locked
+                            else "Press Restart to play a new round."
+                        ),
+                        icon=":material/straighten:",
+                    )
 
             if ss["race_finished"]:
                 winner = get_winner(data)
-                title = "It's a tie!" if winner == "Tie" else f"{winner} wins the race!"
-                st.success(f"🏆 **{title}**  \nDijkstra visited {n_d} nodes, A* visited {n_a} nodes.")
+                winner_title = (
+                    "It's a tie!" if winner == "Tie" else f"{winner} wins the race!"
+                )
+                st.success(
+                    f"**{winner_title}**  \nDijkstra visited {n_d:,} nodes, A\\* visited {n_a:,} nodes.",
+                    icon=":material/emoji_events:",
+                )
 
-                if game_mode == PREDICT_MODE and prediction:
+                if ss["active_game"] == PREDICT_MODE and prediction:
                     if prediction == winner:
-                        st.success(f"✅ Correct! You predicted {prediction}. +1 point")
+                        st.success(
+                            f"Correct! You predicted {prediction}. +1 point",
+                            icon=":material/check_circle:",
+                        )
                     else:
-                        st.error(f"❌ You predicted {prediction}. Better luck next round!")
+                        st.error(
+                            f"You predicted {prediction}. Better luck next round!",
+                            icon=":material/cancel:",
+                        )
 
-                if game_mode == BEAT_MODE and guess and not is_demo:
+                if ss["active_game"] == BEAT_MODE and guess and not is_demo:
                     optimal = data["dijkstra"]["cost_m"]
                     acc = accuracy_pct(guess, optimal)
-                    msg = (f"🎯 Optimal: {fmt_distance(optimal)}, your guess: "
-                            f"{fmt_distance(float(guess))} → {acc:.0f}% accurate")
-                    (st.success if acc >= 80 else st.error)(msg)
+                    msg = (
+                        f"Optimal: {fmt_distance(optimal)}, your guess: "
+                        f"{fmt_distance(guess)} → {acc:.0f}% accurate"
+                    )
+                    if acc >= 80:
+                        st.success(msg, icon=":material/target:")
+                    else:
+                        st.error(msg, icon=":material/target:")
 
-            if is_demo:
-                st.caption("⚠️ Experimental demo data: not real algorithm output, "
-                            "and the red / blue lines are not road routes.")
+                st.button(
+                    "Play new round",
+                    icon=":material/replay:",
+                    width="stretch",
+                    on_click=restart_race,
+                )
+            elif can_play:
+                st.caption(
+                    "Use Auto play, Next step, or Finish beneath the map to run the race."
+                )
 
 with left:
     with st.container(border=True):
-        st.subheader("📍 Route Map")
-        st.caption("Click once for Start, again for Destination. A third click starts a new route.")
-        st.caption("🟢 Start   🔴 Destination   🟥 Dijkstra (nodes + path)   🟦 A* (nodes + path)")
+        st.subheader(":material/map: Route map")
 
-        if race_visible:
-            map_step = ss["race_step"] if compare else race_total(ss["race_data"])
-        else:
-            map_step = 0
+        race_payload = (
+            build_race_payload(
+                ss["race_data"],
+                algorithm=algorithm,
+                compare=compare,
+                show_d=show_d,
+                show_a=show_a,
+                unlocked=can_play,
+                lock_reason=lock_reason,
+                needs_lock=needs_lock,
+            )
+            if race_visible
+            else None
+        )
 
-        m = build_map(step=map_step, show_race=race_visible, show_d=show_d, show_a=show_a)
-        map_data = st_folium(m, width=None, height=600,
-                                key=f"main_route_map_{ss['map_version']}",
-                                returned_objects=["last_clicked"])
-
-
-# ==========================================
-# 14. Handle map click (Start -> Destination -> new route)
-# ==========================================
-
-if map_data and map_data.get("last_clicked"):
-    clicked = map_data["last_clicked"]
-    current_click = (float(clicked["lat"]), float(clicked["lng"]))
-
-    if current_click != ss["last_processed_click"]:
-        if ss["start"] is None:
-            ss["start"] = current_click
-        elif ss["destination"] is None:
-            ss["destination"] = current_click
-        else:
-            ss["start"], ss["destination"] = current_click, None
-
-        ss["last_processed_click"] = current_click
-        reset_simulation()
-        ss["source_node"] = ss["target_node"] = None
-        st.rerun()
+        route_map(
+            center=FAYOUM_CENTER,
+            zoom=14,
+            committed_start=ss["start"],
+            committed_destination=ss["destination"],
+            clear_nonce=ss["clear_nonce"],
+            race_payload=race_payload,
+            key=ROUTE_MAP_KEY,
+            on_find_route_change=handle_find_route,
+            on_clear_route_change=handle_clear_route,
+            on_race_started_change=handle_race_started,
+            on_race_completed_change=handle_race_completed,
+            on_race_restarted_change=handle_race_restarted,
+        )
 
 
 # ==========================================
-# 15. Algorithm comparison
+# 13. Algorithm comparison
 # ==========================================
 
-st.header("📊 Algorithm Comparison")
-st.caption("Side-by-side results for both algorithms.")
+st.header("Algorithm comparison")
+st.caption("Side-by-side results for Dijkstra and A*.")
 
 cmp_data = ss["race_data"] if race_visible else None
-view_d = view_a = None
-cmp_d = cmp_a = 0
-cmp_winner = None
-
-if cmp_data:
-    cmp_step = ss["race_step"] if compare else race_total(cmp_data)
-    cmp_d, cmp_a = shown_counts(cmp_data, cmp_step)
-    view_d, view_a = cmp_data["dijkstra"], cmp_data["astar"]
-    if ss["race_finished"] and compare:
-        cmp_winner = get_winner(cmp_data)
+view_d = cmp_data["dijkstra"] if cmp_data else None
+view_a = cmp_data["astar"] if cmp_data else None
+revealed = bool(cmp_data and ss["race_finished"])
+cmp_winner = get_winner(cmp_data) if (revealed and compare and cmp_data) else None
 
 k1, k2, k3 = st.columns([1, 1, 1.4], gap="large")
 
 with k1:
-    algo_card("Dijkstra", "🔴", view_d, cmp_d, cmp_winner == "Dijkstra")
+    algo_card(
+        "Dijkstra",
+        ":red[:material/radio_button_checked:]",
+        view_d,
+        revealed=revealed,
+        is_winner=cmp_winner == "Dijkstra",
+    )
 with k2:
-    algo_card("A*", "🔵", view_a, cmp_a, cmp_winner == "A*")
+    algo_card(
+        "A*",
+        ":blue[:material/radio_button_checked:]",
+        view_a,
+        revealed=revealed,
+        is_winner=cmp_winner == "A*",
+    )
 
 with k3:
-    with st.container(border=True):
+    with st.container(border=True, height="stretch"):
         if not cmp_data:
-            st.info("Run a route to see the performance chart.")
+            st.info(
+                "Run a route to see the performance chart.", icon=":material/bar_chart:"
+            )
+        elif not revealed:
+            st.info(
+                "Play the search or click **Finish** under the map to reveal the visited-nodes chart.",
+                icon=":material/bar_chart:",
+            )
         else:
-            st.subheader("Visited nodes" + (" (demo)" if cmp_data["is_demo"] else ""))
-            chart_rows = []
+            st.subheader("Visited nodes")
+            chart_rows: list[dict[str, Any]] = []
+            bar_colors: list[str] = []
             if view_d and view_d.get("selected", True):
-                chart_rows.append({"Algorithm": "Dijkstra", "Visited": cmp_d})
+                chart_rows.append(
+                    {"Algorithm": "Dijkstra", "Visited": view_d["visited_count"]}
+                )
+                bar_colors.append(DIJ_COLOR)
             if view_a and view_a.get("selected", True):
-                chart_rows.append({"Algorithm": "A*", "Visited": cmp_a})
+                chart_rows.append(
+                    {"Algorithm": "A*", "Visited": view_a["visited_count"]}
+                )
+                bar_colors.append(AST_COLOR)
 
             if chart_rows:
-                chart = pd.DataFrame(chart_rows)
-                st.bar_chart(chart, x="Algorithm", y="Visited", horizontal=True,
-                    height=180, color="#4a86e8")
+                chart_df = pd.DataFrame(chart_rows)
+                summary_parts = [
+                    f"{r['Algorithm']} visited {r['Visited']:,} nodes"
+                    for r in chart_rows
+                ]
+                alt_text = "Visited nodes comparison: " + "; ".join(summary_parts)
+
+                st.echarts_chart(
+                    {
+                        "color": bar_colors,
+                        "tooltip": {
+                            "trigger": "axis",
+                            "axisPointer": {"type": "shadow"},
+                            "valueFormatter": "%,d nodes",
+                        },
+                        "dataset": {"source": chart_df},
+                        "grid": {"left": 78, "right": 48, "top": 14, "bottom": 28},
+                        "xAxis": {"type": "value"},
+                        "yAxis": {"type": "category", "inverse": True},
+                        "series": [
+                            {
+                                "type": "bar",
+                                "colorBy": "data",
+                                "encode": {"x": "Visited", "y": "Algorithm"},
+                                "label": {"show": True, "position": "right"},
+                                "barMaxWidth": 30,
+                            }
+                        ],
+                    },
+                    height=165,
+                    key="visited_nodes_chart",
+                    alt=alt_text,
+                )
             else:
                 st.info("No algorithm results are available to chart.")
 
-            if cmp_data["is_demo"]:
-                st.caption("Experimental demo values. Distance and time appear only "
-                            "for real algorithm results.")
-
-            elif (ss["race_finished"] or not compare) and compare and view_d["found"] and view_a["found"]:
-                # Definition-of-done checks from the README
-                costs_match = math.isclose(view_d["cost_m"], view_a["cost_m"],
-                                    rel_tol=1e-6, abs_tol=1e-6)
+            if compare and view_d and view_a and view_d["found"] and view_a["found"]:
+                costs_match = math.isclose(
+                    view_d["cost_m"],
+                    view_a["cost_m"],
+                    rel_tol=1e-6,
+                    abs_tol=1e-6,
+                )
                 astar_ok = view_a["visited_count"] <= view_d["visited_count"]
-                c1, c2 = st.columns(2)
-                with c1:
-                    st.badge("Costs match", icon="✅" if costs_match else "⚠️",
-                                color="green" if costs_match else "orange")
-                with c2:
-                    st.badge("A* visited ≤ Dijkstra", icon="✅" if astar_ok else "⚠️",
-                                color="green" if astar_ok else "orange")
+                with st.container(horizontal=True):
+                    st.badge(
+                        "Costs match",
+                        icon=(
+                            ":material/check_circle:"
+                            if costs_match
+                            else ":material/warning:"
+                        ),
+                        color="green" if costs_match else "orange",
+                    )
+                    st.badge(
+                        "A* visited ≤ Dijkstra",
+                        icon=(
+                            ":material/check_circle:"
+                            if astar_ok
+                            else ":material/warning:"
+                        ),
+                        color="green" if astar_ok else "orange",
+                    )
 
 
 # ==========================================
-# 16. Footer
+# 14. Footer
 # ==========================================
 
 st.divider()
 st.caption("Avengers Path | GPS Pathfinding Project | Dijkstra vs A*")
-
-
-# ==========================================
-# 17. Auto-play driver (must stay LAST)
-# ==========================================
-
-if ss["autoplay"]:
-    if race_visible and compare and ss["race_step"] < race_total(ss["race_data"]):
-        time.sleep(SPEED_DELAY.get(ss.get("playback_speed", "Normal"), 0.3))
-        advance_step()
-        st.rerun()
-    else:
-        ss["autoplay"] = False
