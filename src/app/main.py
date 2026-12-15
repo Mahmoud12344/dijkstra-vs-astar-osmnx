@@ -7,10 +7,12 @@ Run from the repo root:
 from __future__ import annotations
 
 import math
+import os
 import random
 import sys
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 import pandas as pd
 import streamlit as st
@@ -20,9 +22,9 @@ if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
 from src.app.map_component import (
+    build_graph_topology,
+    map_nodes_to_indices,
     route_map,
-    sample_visited_coords,
-    serialize_path_coords,
 )
 from src.data.graph import load_graph, snap
 
@@ -45,8 +47,8 @@ RACE_MODE = "Algorithm race"
 PREDICT_MODE = "Predict the winner"
 BEAT_MODE = "Beat the algorithm"
 
-DIJ_COLOR = "#e0605a"  # red  (Dijkstra)
-AST_COLOR = "#4a86e8"  # blue (A*)
+DIJ_COLOR = "#f4665c"  # coral-red (Dijkstra)
+AST_COLOR = "#38bdf8"  # electric sky-blue (A*)
 FAYOUM_CENTER = (29.3084, 30.8428)
 ROUTE_MAP_KEY = "route_map"
 
@@ -59,6 +61,25 @@ ROUTE_MAP_KEY = "route_map"
 @st.cache_resource(show_spinner="Loading road network…")
 def get_graph():
     return load_graph()
+
+
+@st.cache_resource(show_spinner="Preparing road network graph…")
+def get_graph_topology() -> tuple[dict[str, Any], dict[int, int]]:
+    return build_graph_topology(get_graph())
+
+
+def get_dark_tile_url() -> str:
+    """Build the CARTO Dark Matter tile URL using st.secrets or CARTO_API_KEY."""
+    base = "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+    api_key = os.environ.get("CARTO_API_KEY", "").strip()
+    if not api_key:
+        try:
+            api_key = str(st.secrets.get("carto_api_key", "")).strip()
+        except Exception:
+            api_key = ""
+    if api_key:
+        return f"{base}?key={quote(api_key, safe='')}"
+    return base
 
 
 DEFAULTS: dict[str, Any] = {
@@ -94,16 +115,14 @@ ss = st.session_state
 # ==========================================
 
 
-def view_from_result(res) -> dict[str, Any]:
+def view_from_result(res, node_to_idx: dict[int, int]) -> dict[str, Any]:
     """RunResult -> UI view. REAL data."""
-    visited = list(res.visited_coords)
-    path = list(res.path_coords)
     return {
         "name": res.name,
-        "visited_coords": visited,
-        "path_coords": path,
-        "sampled_dots": sample_visited_coords(visited),
-        "serialized_path": serialize_path_coords(path),
+        "visited_coords": list(res.visited_coords),
+        "path_coords": list(res.path_coords),
+        "visited_idx": map_nodes_to_indices(res.visited, node_to_idx),
+        "path_idx": map_nodes_to_indices(res.path, node_to_idx),
         "cost_m": res.cost_m,
         "elapsed_ms": res.elapsed_ms,
         "found": res.found,
@@ -121,8 +140,8 @@ def view_from_demo(name: str, visited, path) -> dict[str, Any]:
         "name": name,
         "visited_coords": visited_list,
         "path_coords": path_list,
-        "sampled_dots": sample_visited_coords(visited_list),
-        "serialized_path": serialize_path_coords(path_list),
+        "visited_idx": [],
+        "path_idx": [],
         "cost_m": None,
         "elapsed_ms": None,
         "found": True,
@@ -137,8 +156,8 @@ def empty_real_view(name: str) -> dict[str, Any]:
         "name": name,
         "visited_coords": [],
         "path_coords": [],
-        "sampled_dots": [],
-        "serialized_path": [],
+        "visited_idx": [],
+        "path_idx": [],
         "cost_m": None,
         "elapsed_ms": None,
         "found": False,
@@ -231,7 +250,13 @@ def load_algorithms():
     return found, errors
 
 
-def run_real(graph, source: int, target: int, selected_algorithm: str):
+def run_real(
+    graph,
+    source: int,
+    target: int,
+    selected_algorithm: str,
+    node_to_idx: dict[int, int],
+):
     algos, import_errors = load_algorithms()
     required = (
         ("Dijkstra", "A*")
@@ -259,11 +284,13 @@ def run_real(graph, source: int, target: int, selected_algorithm: str):
 
         if "Dijkstra" in required:
             data["dijkstra"] = view_from_result(
-                run_algorithm("Dijkstra", algos["Dijkstra"], graph, source, target)
+                run_algorithm("Dijkstra", algos["Dijkstra"], graph, source, target),
+                node_to_idx,
             )
         if "A*" in required:
             data["astar"] = view_from_result(
-                run_algorithm("A*", algos["A*"], graph, source, target)
+                run_algorithm("A*", algos["A*"], graph, source, target),
+                node_to_idx,
             )
     except Exception as exc:
         return None, f"Algorithm error: {type(exc).__name__}: {exc}"
@@ -391,9 +418,10 @@ def compute_route(
 
     try:
         graph = get_graph()
+        _, node_to_idx = get_graph_topology()
         source = snap(graph, *start)
         target = snap(graph, *destination)
-        data, error = run_real(graph, source, target, selected_algorithm)
+        data, error = run_real(graph, source, target, selected_algorithm, node_to_idx)
     except Exception as exc:
         ss["route_error"] = (
             f"Could not load or process the road network: {type(exc).__name__}: {exc}"
@@ -514,14 +542,14 @@ def build_race_payload(
         "completed": ss["race_finished"],
         "dijkstra": {
             "total": view_d["visited_count"],
-            "dots": view_d.get("sampled_dots", []),
-            "path": view_d.get("serialized_path", []),
+            "visited_idx": view_d.get("visited_idx", []),
+            "path_idx": view_d.get("path_idx", []),
             "found": view_d["found"],
         },
         "astar": {
             "total": view_a["visited_count"],
-            "dots": view_a.get("sampled_dots", []),
-            "path": view_a.get("serialized_path", []),
+            "visited_idx": view_a.get("visited_idx", []),
+            "path_idx": view_a.get("path_idx", []),
             "found": view_a["found"],
         },
     }
@@ -898,9 +926,13 @@ with left:
             else None
         )
 
+        topology_payload, _ = get_graph_topology()
+
         route_map(
             center=FAYOUM_CENTER,
             zoom=14,
+            topology=topology_payload,
+            dark_tile_url=get_dark_tile_url(),
             committed_start=ss["start"],
             committed_destination=ss["destination"],
             clear_nonce=ss["clear_nonce"],
