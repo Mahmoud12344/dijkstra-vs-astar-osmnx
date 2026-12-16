@@ -320,7 +320,8 @@ _MAP_CSS = """\
   color: var(--st-primary-color, #ff4b4b);
 }
 
-.avengers-map-shell .avengers-btn:disabled {
+.avengers-map-shell .avengers-btn:disabled,
+.avengers-map-shell .avengers-seg-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
@@ -1351,13 +1352,25 @@ function clearRaceOverlay(state) {
 }
 
 function applyMapStyle(state) {
+  if (state.mapStyle === "dark" && !state.hasDarkTiles) {
+    state.mapStyle = "street";
+  }
+
   const stage = state.el.mapStage;
   if (stage) {
     stage.setAttribute("data-style-mode", state.mapStyle);
   }
 
   for (const btn of state.el.styleBtns) {
-    const active = btn.dataset.style === state.mapStyle;
+    const isDarkBtn = btn.dataset.style === "dark";
+    const unavailable = isDarkBtn && !state.hasDarkTiles;
+    btn.disabled = unavailable;
+    if (unavailable) {
+      btn.title = "Set CARTO_API_KEY or .streamlit/secrets.toml (carto_api_key) to enable Dark map";
+    } else {
+      btn.removeAttribute("title");
+    }
+    const active = !unavailable && btn.dataset.style === state.mapStyle;
     btn.classList.toggle("is-active", active);
     btn.setAttribute("aria-pressed", active ? "true" : "false");
   }
@@ -1367,10 +1380,10 @@ function applyMapStyle(state) {
     state.el.toggleWebBtn.setAttribute("aria-pressed", state.showWeb ? "true" : "false");
   }
 
-  if (state.map && state.darkTiles && state.streetTiles) {
-    if (state.map.hasLayer(state.darkTiles)) state.map.removeLayer(state.darkTiles);
+  if (state.map && state.streetTiles) {
+    if (state.darkTiles && state.map.hasLayer(state.darkTiles)) state.map.removeLayer(state.darkTiles);
     if (state.map.hasLayer(state.streetTiles)) state.map.removeLayer(state.streetTiles);
-    if (state.mapStyle === "dark") {
+    if (state.mapStyle === "dark" && state.darkTiles) {
       state.darkTiles.addTo(state.map);
     } else if (state.mapStyle === "street") {
       state.streetTiles.addTo(state.map);
@@ -2163,14 +2176,15 @@ function initMap(state) {
         zoomDelta: 1,
       });
 
-      const darkTileUrl = data.dark_tile_url || DARK_TILES_URL;
-      state.darkTiles = L.tileLayer(darkTileUrl, {
-        maxZoom: 20,
-        subdomains: "abcd",
-        opacity: 0.86,
-        attribution:
-          '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-      });
+      state.darkTiles = state.hasDarkTiles
+        ? L.tileLayer(data.dark_tile_url, {
+            maxZoom: 20,
+            subdomains: "abcd",
+            opacity: 0.86,
+            attribution:
+              '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+          })
+        : null;
       state.streetTiles = L.tileLayer(STREET_TILES_URL, {
         maxZoom: 19,
         opacity: 0.88,
@@ -2337,7 +2351,9 @@ function bindEvents(state) {
 
   for (const btn of el.styleBtns) {
     btn.onclick = () => {
-      state.mapStyle = btn.dataset.style || "dark";
+      const nextStyle = btn.dataset.style || "street";
+      if (nextStyle === "dark" && !state.hasDarkTiles) return;
+      state.mapStyle = nextStyle;
       applyMapStyle(state);
     };
   }
@@ -2372,7 +2388,8 @@ export default function (component) {
       destIcon: null,
       resizeObserver: null,
       detachNavigation: null,
-      mapStyle: "dark",
+      hasDarkTiles: Boolean(data?.dark_tile_url),
+      mapStyle: data?.default_style || (data?.dark_tile_url ? "dark" : "street"),
       showWeb: true,
       topoId: null,
       numNodes: 0,
@@ -2473,6 +2490,7 @@ export default function (component) {
     if (data?.topology) {
       unpackTopology(state, data.topology);
     }
+    applyMapStyle(state);
     updateUI(state);
     initMap(state);
     return state.cleanup;
@@ -2562,6 +2580,7 @@ def route_map(
         "zoom": int(zoom),
         "topology": topology,
         "dark_tile_url": dark_tile_url,
+        "default_style": "dark" if dark_tile_url else "street",
         "clear_nonce": int(clear_nonce),
         "committed_start": (
             [round(float(committed_start[0]), 6), round(float(committed_start[1]), 6)]

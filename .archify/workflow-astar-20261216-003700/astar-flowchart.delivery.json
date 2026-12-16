@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "f42d1b3a-7dba-4fd4-93fd-b5be141d96e3",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "/home/epic_dev/matrixArchiveClone/material/ai/projects/gps_guess_shortest_path/.archify/workflow-astar-20261216-003700/candidate.json",
+  "output": "/home/epic_dev/matrixArchiveClone/material/ai/projects/gps_guess_shortest_path/.archify/workflow-astar-20261216-003700/astar-flowchart.html",
+  "specification": {
+    "sha256": "971d272afa725a5fbd2aa47afb82da7dcee3218f66d643bb1c3f49fe4b1f46f0",
+    "bytes": 5518
+  },
+  "artifact": {
+    "sha256": "27785c54d8ddbb3dd7013bf73c872f4fa5085dcf4768825bd89f43d930e0d321",
+    "bytes": 942329
+  }
+}

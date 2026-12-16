@@ -68,8 +68,8 @@ def get_graph_topology() -> tuple[dict[str, Any], dict[int, int]]:
     return build_graph_topology(get_graph())
 
 
-def get_dark_tile_url() -> str:
-    """Build the CARTO Dark Matter tile URL using st.secrets or CARTO_API_KEY."""
+def get_dark_tile_url() -> str | None:
+    """Build the CARTO Dark Matter tile URL when CARTO_API_KEY or st.secrets is set."""
     base = "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
     api_key = os.environ.get("CARTO_API_KEY", "").strip()
     if not api_key:
@@ -79,7 +79,7 @@ def get_dark_tile_url() -> str:
             api_key = ""
     if api_key:
         return f"{base}?key={quote(api_key, safe='')}"
-    return base
+    return None
 
 
 DEFAULTS: dict[str, Any] = {

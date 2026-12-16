@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "84936c71-3d5f-4698-84e2-f50030fd65dc",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "/home/epic_dev/matrixArchiveClone/material/ai/projects/gps_guess_shortest_path/.archify/architecture-gps-system-20261216-003700/candidate.json",
+  "output": "/home/epic_dev/matrixArchiveClone/material/ai/projects/gps_guess_shortest_path/.archify/architecture-gps-system-20261216-003700/system-architecture.html",
+  "specification": {
+    "sha256": "e11516d48996f963d07c88cb14ba7c3a713ea3f707b70295635a6dd8e4d800f1",
+    "bytes": 5792
+  },
+  "artifact": {
+    "sha256": "c369f8f9ca026602259c64704761544f85d1ebc795367461e8507c100338ccaa",
+    "bytes": 953904
+  }
+}

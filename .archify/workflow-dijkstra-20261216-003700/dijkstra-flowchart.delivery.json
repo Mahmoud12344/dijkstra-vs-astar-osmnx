@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "2cdd7185-8fb2-418c-9cea-9ad6cbe4d9dc",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "/home/epic_dev/matrixArchiveClone/material/ai/projects/gps_guess_shortest_path/.archify/workflow-dijkstra-20261216-003700/candidate.json",
+  "output": "/home/epic_dev/matrixArchiveClone/material/ai/projects/gps_guess_shortest_path/.archify/workflow-dijkstra-20261216-003700/dijkstra-flowchart.html",
+  "specification": {
+    "sha256": "7085b213d821d806f3bc9669754531c2c918794f9987a55e5a32c72a51c26fd8",
+    "bytes": 5411
+  },
+  "artifact": {
+    "sha256": "377acc3a4ca0c48307886a037f7831e79b077c19028609eeb260fbac8092404b",
+    "bytes": 942011
+  }
+}

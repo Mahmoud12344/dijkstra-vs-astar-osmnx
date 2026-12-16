@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "ok": false,
+  "command": "finalize",
+  "status": "fail",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "/home/epic_dev/matrixArchiveClone/material/ai/projects/gps_guess_shortest_path/.archify/architecture-gps-system-20261216-003700/candidate.json",
+    "sha256": "bf8d5a7c972b0db8d5b93980c2ed6de789e3a6bc8e9e060668344ab4a51a2abd",
+    "bytes": 5816
+  },
+  "artifact": {
+    "path": "/home/epic_dev/matrixArchiveClone/material/ai/projects/gps_guess_shortest_path/.archify/architecture-gps-system-20261216-003700/system-architecture.html",
+    "sha256": "764a2a0c8cc4c6f43b160165e1662220c8edce4d3db54d3621e55f6f1a894425",
+    "bytes": 954190
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "fail"
+  },
+  "failedStage": "browser-check",
+  "diagnostics": [
+    {
+      "code": "viewer/browser-check-runtime",
+      "severity": "error",
+      "message": "browser-check could not complete its Chrome inspection.",
+      "subject": {
+        "artifact": "/home/epic_dev/matrixArchiveClone/material/ai/projects/gps_guess_shortest_path/.archify/architecture-gps-system-20261216-003700/system-architecture.html"
+      },
+      "evidence": {
+        "reason": "Chrome DevTools read pipe failed: stream ended\nChrome process: still running.\nChrome stderr:\ntouch: cannot touch '/home/epic_dev/.local/share/mimeapps.list': Read-only file system\nchrome_crashpad_handler: --database is required\nTry 'chrome_crashpad_handler --help' for more information.\n[93:93:1216/003704.451324:ERROR:third_party/crashpad/crashpad/util/linux/socket.cc:120] recvmsg: Connection reset by peer (104)\nChrome transport: Node v22.23.1, libuv 1.52.1, linux; pid=93, exitCode=null, signalCode=null.\nChrome read pipe: readable=false, ended=true, destroyed=false, receivedBytes=0, messages=0, bufferedBytes=0.\nChrome write pipe: writable=true, ended=false, destroyed=false, completedWrites=1, writtenBytes=50, bufferedBytes=0."
+      },
+      "supportedFixes": [
+        "resolve the reported Chrome inspection error, then rerun browser-check"
+      ]
+    }
+  ],
+  "diagnosticSummary": {
+    "total": 1,
+    "shown": 1,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/home/epic_dev/matrixArchiveClone/material/ai/projects/gps_guess_shortest_path/.archify/architecture-gps-system-20261216-003700/system-architecture.finalize.json",
+    "summaryReceipt": "/home/epic_dev/matrixArchiveClone/material/ai/projects/gps_guess_shortest_path/.archify/architecture-gps-system-20261216-003700/system-architecture.finalize-summary.json",
+    "browserCheckReceipt": "/home/epic_dev/matrixArchiveClone/material/ai/projects/gps_guess_shortest_path/.archify/architecture-gps-system-20261216-003700/system-architecture.browser-check.json"
+  },
+  "visualReview": "not-requested",
+  "durationMs": 4362,
+  "browserCheck": {
+    "requested": true,
+    "ran": false
+  }
+}

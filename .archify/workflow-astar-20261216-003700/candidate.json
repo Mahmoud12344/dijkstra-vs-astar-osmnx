@@ -1,0 +1,160 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "A* Algorithm Execution Flow (src/algorithms/Astar.py)",
+    "locale": "en",
+    "output": ".archify/workflow-astar-20261216-003700/astar-flowchart.html",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "repository": {
+      "url": "git@github.com:Mahmoud12344/dijkstra-vs-astar-osmnx.git",
+      "link_mode": "local-only",
+      "revision": "2f073f3fe3e669cbbe9bc909f6979d84d15d5baf"
+    },
+    "legend": {
+      "mode": "auto",
+      "entries": {
+        "external": { "label": "Entry / Return" },
+        "database": { "label": "State / Min-Heap" },
+        "security": { "label": "Decision / Guard" },
+        "backend": { "label": "Relaxation + Heuristic" }
+      }
+    }
+  },
+  "lanes": [
+    { "id": "main", "label": "Main Loop" },
+    { "id": "branch", "label": "Early Exit, Neighbors & Haversine", "variant": "exception" }
+  ],
+  "phases": [
+    { "id": "setup", "label": "1. Init & Heuristic Setup", "fromCol": 0, "toCol": 1 },
+    { "id": "search", "label": "2. Pop by f = g + h", "fromCol": 2, "toCol": 4, "variant": "emphasis" },
+    { "id": "finish", "label": "3. Output", "fromCol": 5, "toCol": 5, "variant": "dashed" }
+  ],
+  "mainPath": ["start", "init", "pop", "stale", "target_chk", "reconstruct"],
+  "nodes": [
+    {
+      "id": "start",
+      "lane": "main",
+      "col": 0,
+      "type": "security",
+      "label": "source == target?",
+      "sublabel": "Input (G, source, target)",
+      "sources": [
+        { "path": "src/algorithms/Astar.py", "line": 8, "end_line": 11 }
+      ]
+    },
+    {
+      "id": "same_ret",
+      "lane": "branch",
+      "col": 0,
+      "type": "external",
+      "label": "Return Trivial Path",
+      "sublabel": "([source], 0.0, [source])",
+      "sources": [
+        { "path": "src/algorithms/Astar.py", "line": 10, "end_line": 11 }
+      ]
+    },
+    {
+      "id": "init",
+      "lane": "main",
+      "col": 1,
+      "type": "database",
+      "label": "Initialize State & h()",
+      "sublabel": "g={s:0}, h_cache, pq=[(h(s),tie,s)]",
+      "sources": [
+        { "path": "src/algorithms/Astar.py", "line": 13, "end_line": 28 }
+      ]
+    },
+    {
+      "id": "pop",
+      "lane": "main",
+      "col": 2,
+      "type": "database",
+      "label": "Pop Min f = g + h",
+      "sublabel": "while pq: heappop (_, _, u)",
+      "sources": [
+        { "path": "src/algorithms/Astar.py", "line": 30, "end_line": 31 }
+      ]
+    },
+    {
+      "id": "unreach_ret",
+      "lane": "branch",
+      "col": 2,
+      "type": "external",
+      "label": "Return Unreachable",
+      "sublabel": "([], inf, visited)",
+      "sources": [
+        { "path": "src/algorithms/Astar.py", "line": 55, "end_line": 56 }
+      ]
+    },
+    {
+      "id": "stale",
+      "lane": "main",
+      "col": 3,
+      "type": "security",
+      "label": "u in finalized?",
+      "sublabel": "Lazy deletion check",
+      "sources": [
+        { "path": "src/algorithms/Astar.py", "line": 33, "end_line": 36 }
+      ]
+    },
+    {
+      "id": "target_chk",
+      "lane": "main",
+      "col": 4,
+      "type": "security",
+      "label": "Finalize & u == target?",
+      "sublabel": "finalized.add(u); visited.append(u)",
+      "sources": [
+        { "path": "src/algorithms/Astar.py", "line": 35, "end_line": 38 }
+      ]
+    },
+    {
+      "id": "relax",
+      "lane": "branch",
+      "col": 4,
+      "type": "backend",
+      "label": "Relax neighbors(G, u)",
+      "sublabel": "skip finalized; push (new_g+h(v), tie, v)",
+      "sources": [
+        { "path": "src/algorithms/Astar.py", "line": 46, "end_line": 53 },
+        { "path": "src/algorithms/heuristic.py", "line": 57, "end_line": 64 }
+      ]
+    },
+    {
+      "id": "reconstruct",
+      "lane": "main",
+      "col": 5,
+      "type": "external",
+      "label": "Reconstruct Path",
+      "sublabel": "trace parent -> (path, g[t], visited)",
+      "sources": [
+        { "path": "src/algorithms/Astar.py", "line": 39, "end_line": 44 }
+      ]
+    }
+  ],
+  "edges": [
+    { "id": "e-same-yes", "from": "start", "to": "same_ret", "label": "yes", "variant": "dashed", "role": "branch" },
+    { "id": "e-same-no", "from": "start", "to": "init", "label": "no", "variant": "emphasis" },
+    { "id": "e-init-pop", "from": "init", "to": "pop", "variant": "emphasis" },
+    { "id": "e-pq-empty", "from": "pop", "to": "unreach_ret", "label": "pq empty", "variant": "security", "role": "error" },
+    { "id": "e-pop-stale", "from": "pop", "to": "stale", "label": "node u", "variant": "emphasis" },
+    { "id": "e-stale-skip", "from": "stale", "to": "pop", "label": "yes (skip)", "variant": "dashed", "role": "return", "route": "up-channel" },
+    { "id": "e-stale-ok", "from": "stale", "to": "target_chk", "label": "no", "variant": "emphasis" },
+    { "id": "e-target-yes", "from": "target_chk", "to": "reconstruct", "label": "yes", "variant": "emphasis" },
+    { "id": "e-target-no", "from": "target_chk", "to": "relax", "label": "no", "variant": "default", "role": "branch" },
+    { "id": "e-relax-loop", "from": "relax", "to": "pop", "label": "next heap pop", "variant": "dashed", "role": "return" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Heuristic & Consistency Guarantees",
+      "items": [
+        "h(v) = haversine_m(v, target) in meters, memoized in h_cache",
+        "Admissible & consistent (R = 6,371,000 m < OSMnx 6,371,009 m)",
+        "itertools.count() tie-breaker prevents heapq node-ID comparisons"
+      ]
+    }
+  ]
+}

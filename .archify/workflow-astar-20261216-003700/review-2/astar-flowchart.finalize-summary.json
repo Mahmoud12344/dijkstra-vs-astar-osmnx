@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "workflow",
+  "quality": "showcase",
+  "specification": {
+    "path": "/home/epic_dev/matrixArchiveClone/material/ai/projects/gps_guess_shortest_path/.archify/workflow-astar-20261216-003700/candidate.json",
+    "sha256": "971d272afa725a5fbd2aa47afb82da7dcee3218f66d643bb1c3f49fe4b1f46f0",
+    "bytes": 5518
+  },
+  "artifact": {
+    "path": "/home/epic_dev/matrixArchiveClone/material/ai/projects/gps_guess_shortest_path/.archify/workflow-astar-20261216-003700/astar-flowchart.html",
+    "sha256": "27785c54d8ddbb3dd7013bf73c872f4fa5085dcf4768825bd89f43d930e0d321",
+    "bytes": 942329
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/home/epic_dev/matrixArchiveClone/material/ai/projects/gps_guess_shortest_path/.archify/workflow-astar-20261216-003700/review-2/astar-flowchart.finalize.json",
+    "summaryReceipt": "/home/epic_dev/matrixArchiveClone/material/ai/projects/gps_guess_shortest_path/.archify/workflow-astar-20261216-003700/review-2/astar-flowchart.finalize-summary.json",
+    "browserCheckReceipt": "/home/epic_dev/matrixArchiveClone/material/ai/projects/gps_guess_shortest_path/.archify/workflow-astar-20261216-003700/review-2/astar-flowchart.browser-check.json"
+  },
+  "repositoryReferences": {
+    "status": "verified",
+    "revision": "2f073f3fe3e669cbbe9bc909f6979d84d15d5baf",
+    "count": 10
+  },
+  "visualReview": "not-requested",
+  "durationMs": 4684,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}

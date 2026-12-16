@@ -1,0 +1,219 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "GPS Pathfinding System Architecture & Data Flow",
+    "locale": "en",
+    "output": ".archify/architecture-gps-system-20261216-003700/system-architecture.html",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "repository": {
+      "url": "git@github.com:Mahmoud12344/dijkstra-vs-astar-osmnx.git",
+      "link_mode": "local-only",
+      "revision": "2f073f3fe3e669cbbe9bc909f6979d84d15d5baf"
+    },
+    "legend": {
+      "mode": "auto",
+      "entries": {
+        "external": { "label": "User / External Service" },
+        "frontend": { "label": "Browser Component (CCv2)" },
+        "backend": { "label": "Python Module" },
+        "database": { "label": "Local Cache / Config" }
+      }
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "user",
+      "type": "external",
+      "label": "User",
+      "sublabel": "Browser interaction",
+      "icon": "person"
+    },
+    {
+      "id": "map_ui",
+      "type": "frontend",
+      "label": "CCv2 Map Component",
+      "sublabel": "Leaflet 1.9.4 + dual Canvas",
+      "tag": "WeakMap persistent",
+      "sources": [
+        { "path": "src/app/map_component.py", "line": 2488, "end_line": 2588 }
+      ]
+    },
+    {
+      "id": "tiles",
+      "type": "external",
+      "label": "Basemap Tile Servers",
+      "sublabel": "CARTO Dark / OSM tiles",
+      "tag": "CARTO key optional",
+      "sources": [
+        { "path": "src/app/main.py", "line": 71, "end_line": 82 }
+      ]
+    },
+    {
+      "id": "streamlit_app",
+      "type": "backend",
+      "label": "Streamlit Orchestrator",
+      "sublabel": "main.py (state, games, ECharts)",
+      "tag": "@st.cache_resource",
+      "sources": [
+        { "path": "src/app/main.py", "line": 61, "end_line": 68 },
+        { "path": "src/app/main.py", "line": 406, "end_line": 475 }
+      ]
+    },
+    {
+      "id": "data_layer",
+      "type": "backend",
+      "label": "Graph & Snapping Layer",
+      "sublabel": "load_graph, snap, neighbors, coords",
+      "sources": [
+        { "path": "src/data/graph.py", "line": 28, "end_line": 65 },
+        { "path": "src/data/config.py", "line": 3, "end_line": 13 }
+      ]
+    },
+    {
+      "id": "graphml_cache",
+      "type": "database",
+      "label": "Local GraphML Cache",
+      "sublabel": "fayoum_center.graphml",
+      "tag": "5,568 nodes · 14,935 edges",
+      "sources": [
+        { "path": "src/data/graph.py", "line": 12, "end_line": 39 }
+      ]
+    },
+    {
+      "id": "overpass",
+      "type": "external",
+      "label": "OpenStreetMap / Overpass",
+      "sublabel": "OSMnx download (cache miss)",
+      "sources": [
+        { "path": "src/data/graph.py", "line": 18, "end_line": 25 }
+      ]
+    },
+    {
+      "id": "runner",
+      "type": "backend",
+      "label": "Algorithm Interface",
+      "sublabel": "run_algorithm() + RunResult",
+      "tag": "perf_counter timing",
+      "sources": [
+        { "path": "src/algorithms/interface.py", "line": 18, "end_line": 55 }
+      ]
+    },
+    {
+      "id": "dijkstra",
+      "type": "backend",
+      "label": "Dijkstra Solver",
+      "sublabel": "heapq min-heap (no heuristic)",
+      "sources": [
+        { "path": "src/algorithms/Dijkstra.py", "line": 4, "end_line": 34 }
+      ]
+    },
+    {
+      "id": "astar",
+      "type": "backend",
+      "label": "A* Solver + Haversine",
+      "sublabel": "f(n) = g(n) + h(n) in meters",
+      "sources": [
+        { "path": "src/algorithms/Astar.py", "line": 8, "end_line": 56 },
+        { "path": "src/algorithms/heuristic.py", "line": 54, "end_line": 64 }
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Algorithm Core (UI-Independent)",
+      "wraps": ["runner", "dijkstra", "astar"]
+    }
+  ],
+  "connections": [
+    {
+      "id": "user-clicks",
+      "from": "user",
+      "to": "map_ui",
+      "label": "click pins & play",
+      "variant": "emphasis"
+    },
+    {
+      "id": "map-tiles",
+      "from": "map_ui",
+      "to": "tiles",
+      "label": "fetch map tiles",
+      "variant": "dashed"
+    },
+    {
+      "id": "ui-triggers",
+      "from": "map_ui",
+      "to": "streamlit_app",
+      "label": "find_route trigger",
+      "variant": "emphasis"
+    },
+    {
+      "id": "app-to-map",
+      "from": "streamlit_app",
+      "to": "map_ui",
+      "label": "topology & visited_idx"
+    },
+    {
+      "id": "app-to-data",
+      "from": "streamlit_app",
+      "to": "data_layer",
+      "label": "load_graph & snap"
+    },
+    {
+      "id": "data-cache",
+      "from": "data_layer",
+      "to": "graphml_cache",
+      "label": "read / save .graphml"
+    },
+    {
+      "id": "data-overpass",
+      "from": "data_layer",
+      "to": "overpass",
+      "label": "cache miss only",
+      "variant": "dashed"
+    },
+    {
+      "id": "app-to-runner",
+      "from": "streamlit_app",
+      "to": "runner",
+      "label": "run_algorithm()",
+      "variant": "emphasis"
+    },
+    {
+      "id": "runner-to-dijkstra",
+      "from": "runner",
+      "to": "dijkstra",
+      "label": "(G, src, dst)"
+    },
+    {
+      "id": "runner-to-astar",
+      "from": "runner",
+      "to": "astar",
+      "label": "(G, src, dst)"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Strict Layer Boundaries",
+      "items": [
+        "OSMnx stays inside src/data/ only",
+        "Algorithms never import Streamlit or Folium",
+        "NetworkX shortest-path functions used in src/tests/ only"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Offline-First Data & Zero-Blink UI",
+      "items": [
+        "fayoum_center.graphml loads locally without Overpass calls",
+        "Graph serialized once to flat index arrays for 60 fps Canvas playback"
+      ]
+    }
+  ]
+}

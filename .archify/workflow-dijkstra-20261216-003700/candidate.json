@@ -1,0 +1,159 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Dijkstra Algorithm Execution Flow (src/algorithms/Dijkstra.py)",
+    "locale": "en",
+    "output": ".archify/workflow-dijkstra-20261216-003700/dijkstra-flowchart.html",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "repository": {
+      "url": "git@github.com:Mahmoud12344/dijkstra-vs-astar-osmnx.git",
+      "link_mode": "local-only",
+      "revision": "2f073f3fe3e669cbbe9bc909f6979d84d15d5baf"
+    },
+    "legend": {
+      "mode": "auto",
+      "entries": {
+        "external": { "label": "Entry / Return" },
+        "database": { "label": "State / Min-Heap" },
+        "security": { "label": "Decision / Guard" },
+        "backend": { "label": "Processing Step" }
+      }
+    }
+  },
+  "lanes": [
+    { "id": "main", "label": "Main Loop" },
+    { "id": "branch", "label": "Early Exit & Relaxation", "variant": "exception" }
+  ],
+  "phases": [
+    { "id": "setup", "label": "1. Init & Guard", "fromCol": 0, "toCol": 1 },
+    { "id": "search", "label": "2. Pop & Finalize", "fromCol": 2, "toCol": 4, "variant": "emphasis" },
+    { "id": "finish", "label": "3. Output", "fromCol": 5, "toCol": 5, "variant": "dashed" }
+  ],
+  "mainPath": ["start", "init", "pop", "stale", "target_chk", "reconstruct"],
+  "nodes": [
+    {
+      "id": "start",
+      "lane": "main",
+      "col": 0,
+      "type": "security",
+      "label": "source == target?",
+      "sublabel": "Input (G, source, target)",
+      "sources": [
+        { "path": "src/algorithms/Dijkstra.py", "line": 4, "end_line": 6 }
+      ]
+    },
+    {
+      "id": "same_ret",
+      "lane": "branch",
+      "col": 0,
+      "type": "external",
+      "label": "Return Trivial Path",
+      "sublabel": "([source], 0.0, [source])",
+      "sources": [
+        { "path": "src/algorithms/Dijkstra.py", "line": 5, "end_line": 6 }
+      ]
+    },
+    {
+      "id": "init",
+      "lane": "main",
+      "col": 1,
+      "type": "database",
+      "label": "Initialize State",
+      "sublabel": "dist={s:0}, heap=[(0,s)]",
+      "sources": [
+        { "path": "src/algorithms/Dijkstra.py", "line": 8, "end_line": 11 }
+      ]
+    },
+    {
+      "id": "pop",
+      "lane": "main",
+      "col": 2,
+      "type": "database",
+      "label": "Pop Min (d, u)",
+      "sublabel": "while heap: heappop",
+      "sources": [
+        { "path": "src/algorithms/Dijkstra.py", "line": 13, "end_line": 14 }
+      ]
+    },
+    {
+      "id": "unreach_ret",
+      "lane": "branch",
+      "col": 2,
+      "type": "external",
+      "label": "Return Unreachable",
+      "sublabel": "([], inf, visited)",
+      "sources": [
+        { "path": "src/algorithms/Dijkstra.py", "line": 34, "end_line": 34 }
+      ]
+    },
+    {
+      "id": "stale",
+      "lane": "main",
+      "col": 3,
+      "type": "security",
+      "label": "d > dist[u]?",
+      "sublabel": "Lazy deletion check",
+      "sources": [
+        { "path": "src/algorithms/Dijkstra.py", "line": 15, "end_line": 17 }
+      ]
+    },
+    {
+      "id": "target_chk",
+      "lane": "main",
+      "col": 4,
+      "type": "security",
+      "label": "Finalize & u == target?",
+      "sublabel": "visited.append(u)",
+      "sources": [
+        { "path": "src/algorithms/Dijkstra.py", "line": 17, "end_line": 19 }
+      ]
+    },
+    {
+      "id": "relax",
+      "lane": "branch",
+      "col": 4,
+      "type": "backend",
+      "label": "Relax Outgoing Edges",
+      "sublabel": "min length in G[u]; push if nd < dist[v]",
+      "sources": [
+        { "path": "src/algorithms/Dijkstra.py", "line": 26, "end_line": 32 }
+      ]
+    },
+    {
+      "id": "reconstruct",
+      "lane": "main",
+      "col": 5,
+      "type": "external",
+      "label": "Reconstruct Path",
+      "sublabel": "trace parent -> (path, d, visited)",
+      "sources": [
+        { "path": "src/algorithms/Dijkstra.py", "line": 20, "end_line": 24 }
+      ]
+    }
+  ],
+  "edges": [
+    { "id": "e-same-yes", "from": "start", "to": "same_ret", "label": "yes", "variant": "dashed", "role": "branch" },
+    { "id": "e-same-no", "from": "start", "to": "init", "label": "no", "variant": "emphasis" },
+    { "id": "e-init-pop", "from": "init", "to": "pop", "variant": "emphasis" },
+    { "id": "e-heap-empty", "from": "pop", "to": "unreach_ret", "label": "heap empty", "variant": "security", "role": "error" },
+    { "id": "e-pop-stale", "from": "pop", "to": "stale", "label": "(d, u)", "variant": "emphasis" },
+    { "id": "e-stale-skip", "from": "stale", "to": "pop", "label": "yes (skip)", "variant": "dashed", "role": "return", "route": "up-channel" },
+    { "id": "e-stale-ok", "from": "stale", "to": "target_chk", "label": "no", "variant": "emphasis" },
+    { "id": "e-target-yes", "from": "target_chk", "to": "reconstruct", "label": "yes", "variant": "emphasis" },
+    { "id": "e-target-no", "from": "target_chk", "to": "relax", "label": "no", "variant": "default", "role": "branch" },
+    { "id": "e-relax-loop", "from": "relax", "to": "pop", "label": "next heap pop", "variant": "dashed", "role": "return" }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Implementation Details",
+      "items": [
+        "Binary min-heap (heapq) keyed strictly by path distance d (meters)",
+        "Lazy deletion avoids O(V) decrease-key scans: skips entries with d > dist[u]",
+        "Handles MultiDiGraph parallel edges via min(data['length']) on G[u]"
+      ]
+    }
+  ]
+}
