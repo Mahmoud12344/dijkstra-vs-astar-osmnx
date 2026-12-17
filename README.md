@@ -75,7 +75,7 @@ PathfindingAlgo = Callable[[nx.MultiDiGraph, int, int], AlgoOutput]
 - **Parallel edges (`MultiDiGraph`):** For each neighbor `v` in `G[u].items()`, the loop computes `w = min(data["length"] for data in edges.values())` to pick the shortest parallel road segment.
 - **Early exit:** With non-negative edge weights, the first finalized pop of `u == target` yields the optimal distance `d`. The function follows `parent` back to `source`, reverses the list, and returns `(path, d, visited)`.
 
-![Dijkstra Algorithm Execution Flow](img/dijkstra-flowchart.svg)
+![Dijkstra Algorithm Execution Flow](docs/img/dijkstra-flowchart.svg)
 
 #### Complexity Analysis (Dijkstra)
 Let $V$ be the number of nodes and $E$ be the number of directed edges.
@@ -120,7 +120,7 @@ Two properties hold:
 - **Graph check:** `test_haversine_edge_admissibility_on_fayoum` checks $w(u, v) \ge d(u, v)$ on all 14,935 directed edges of `fayoum_center.graphml`, finding 0 violations and minimum margin $\min(w - d) = 1.11 \times 10^{-6}\text{ m}$.
 - **Consequences:** Consistency guarantees that each node's first pop from `pq` has optimal $g(u)$, so each node is finalized at most once, A\* returns the same optimal cost as Dijkstra (compared via `math.isclose` for IEEE-754 rounding), and A\* expands at most as many nodes as Dijkstra, up to ties among equal-cost nodes.
 
-![A* Algorithm Execution Flow](img/astar-flowchart.svg)
+![A* Algorithm Execution Flow](docs/img/astar-flowchart.svg)
 
 #### Complexity Analysis (A\*)
 - **Time Complexity: $O((V + E) \log V)$ worst case**  
@@ -155,7 +155,7 @@ The codebase separates graph data (`src/data/`), pathfinding solvers (`src/algor
 3. **Pathfinding Execution:** `main.py` calls `run_algorithm()` for Dijkstra, A\*, or both (`Compare Both`) and receives `RunResult` records.
 4. **Interactive Map & UI:** Built initially with `streamlit-folium` and upgraded to a persistent Streamlit Custom Component v2 (`st.components.v2.component`) using Leaflet 1.9.4 and dual HTML5 `<canvas>` overlays held in a JS `WeakMap`. `build_graph_topology(G)` serializes the graph once (`@st.cache_resource`) into dense coordinate and edge arrays (5,568 nodes, 7,934 unique undirected segments). Clicking **Find route** sends one trigger to Python and receives integer `visited_idx` and `path_idx` arrays for 60 fps playback (`Batch` or `Node by node`; `Dark map`, `Pure graph`, or `Street map`). When playback completes, the UI displays distance/time cards, an `st.echarts_chart` bar chart, game scores, and status badges (`Costs match`, `A* visited ≤ Dijkstra`).
 
-![GPS Pathfinding System Architecture & Data Flow](img/system-architecture.svg)
+![GPS Pathfinding System Architecture & Data Flow](docs/img/system-architecture.svg)
 
 ### 4.2 Project Structure & Module Map
 
@@ -335,22 +335,22 @@ Start -> [4331114345, 6687643065, 4331114342, 4331114312, 5762505864, ...,
 **1. Route Selection & Node Snapping (`select_start_end_find_rout.png`):**  
 Start and Destination points are placed on the map and snapped to OSM nodes `4331114345` and `11730675220` in Mission Control.
 
-![Route selection and snapped node confirmation in Mission Control](img/select_start_end_find_rout.png)
+![Route selection and snapped node confirmation in Mission Control](docs/img/select_start_end_find_rout.png)
 
 **2. Mid-Search Comparison at 30% Progress (`midway_two_algos.png`):**  
 After 1,615 finalized nodes each, Dijkstra's coral-red frontier spreads radially in all directions while A\*'s sky-blue frontier concentrates westward toward the destination. The hover tooltip inspects pop order (`A* · visited #1,289`).
 
-![Mid-search comparison showing radial Dijkstra web versus goal-directed A* web](img/midway_two_algos.png)
+![Mid-search comparison showing radial Dijkstra web versus goal-directed A* web](docs/img/midway_two_algos.png)
 
 **3. A\* Reaches Destination First at 36% Progress (`Astar_finished_dijkstra_still_not.png`):**  
 A\* finishes at 1,791 finalized nodes and highlights the 88-node (87-hop) optimal path in emerald green (`Optimal path · node #38 of 88`), while Dijkstra is at 1,938 / 5,371 nodes and continues expanding.
 
-![A* reaches destination first and displays the optimal path while Dijkstra continues searching](img/Astar_finished_dijkstra_still_not.png)
+![A* reaches destination first and displays the optimal path while Dijkstra continues searching](docs/img/Astar_finished_dijkstra_still_not.png)
 
 **4. Completed Comparison Panel (`final_comparison_aStar_dijstra.png`):**  
 When playback finishes, the Algorithm comparison section displays matching 3.78 km distances, execution times (30.8 ms vs. 16.8 ms), the visited-nodes bar chart (5,371 vs. 1,791), and green status badges (`Costs match`, `A* visited ≤ Dijkstra`).
 
-![Completed Algorithm comparison cards, visited-nodes chart, and status badges](img/final_comparison_aStar_dijstra.png)
+![Completed Algorithm comparison cards, visited-nodes chart, and status badges](docs/img/final_comparison_aStar_dijstra.png)
 
 ---
 
