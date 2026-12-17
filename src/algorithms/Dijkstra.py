@@ -1,4 +1,7 @@
+
 import heapq
+
+from src.data.graph import neighbors
 
 
 def dijkstra(G, source, target):
@@ -23,8 +26,7 @@ def dijkstra(G, source, target):
             path.reverse()
             return path, d, visited
 
-        for v, edges in G[u].items():
-            w = min(data["length"] for data in edges.values())
+        for v, w in neighbors(G, u):
             nd = d + w
             if nd < dist.get(v, float("inf")):
                 dist[v] = nd
