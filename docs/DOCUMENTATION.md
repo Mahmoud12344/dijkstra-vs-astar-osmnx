@@ -3,6 +3,8 @@
 **Course:** Artificial Intelligence (University Course Project)  
 **Subject:** Shortest-Path Search on Real-World OpenStreetMap Road Networks — Dijkstra vs. A*
 
+[GitHub repository](https://github.com/Mahmoud12344/dijkstra-vs-astar-osmnx)
+
 ---
 
 ## 1. Project Idea & Scope
